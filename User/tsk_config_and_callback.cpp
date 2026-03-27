@@ -39,17 +39,6 @@ extern "C" {
 
 // 全局初始化完成标志位
 bool init_finished = false;
-
-//定义电机类
-Class_Motor_DM_Normal Motor_DM_4310; //定义达妙电机类示例
-Class_Motor_DM_Normal Motor_DM_8006;
-Class_Motor_DM_Normal Motor_DM_3507;
-//定义斜坡函数类
-Class_Slope slope_4310;
-Class_Slope slope_8006;
-Class_Slope slope_3507;
-Class_Slope slope_x;
-Class_Slope slope_y;
 //控制算法类
 Class_Arm_Control Arm_Control;
 /* Private function declarations ---------------------------------------------*/
@@ -69,30 +58,6 @@ void Device_CAN1_Callback(Struct_FDCAN_Rx_Buffer* CAN_RxMessage)
         {
             break;
         }
-    case (0x201):
-        {
-            break;
-        }
-    case (0x202):
-        {
-            break;
-        }
-    case (0x203):
-        {
-            break;
-        }
-    case (0x204):
-        {
-            break;
-        }
-    case (0x205):
-        {
-            break;
-        }
-    case (0x206):
-        {
-            break;
-        }
     }
 }
 
@@ -105,23 +70,24 @@ void Device_CAN2_Callback(Struct_FDCAN_Rx_Buffer* CAN_RxMessage)
 {
     switch (CAN_RxMessage->Header.Identifier)
     {
-    case (0x00):
+    case(0x10):
         {
+            motor_dm[0].FDCAN_RxCpltCallback(CAN_RxMessage->Data);
             break;
         }
     case(0x11):
         {
-            Motor_DM_4310.FDCAN_RxCpltCallback(CAN_RxMessage->Data);
+            motor_dm[1].FDCAN_RxCpltCallback(CAN_RxMessage->Data);
             break;
         }
-    case(0x14):
+    case(0x12):
         {
-            Motor_DM_8006.FDCAN_RxCpltCallback(CAN_RxMessage->Data);
+            motor_dm[2].FDCAN_RxCpltCallback(CAN_RxMessage->Data);
             break;
         }
-    case(0x05):
+    case(0x13):
         {
-            Motor_DM_3507.FDCAN_RxCpltCallback(CAN_RxMessage->Data);
+            motor_dm[3].FDCAN_RxCpltCallback(CAN_RxMessage->Data);
             break;
         }
     }
@@ -153,23 +119,26 @@ void Task1ms_TIM5_Callback()
         //开关1控制使能
         if (VofaData[6] == 1)
         {
-            Motor_DM_4310.FDCAN_Send_Enter();
-            Motor_DM_8006.FDCAN_Send_Enter();
-            Motor_DM_3507.FDCAN_Send_Enter();
+            motor_dm[0].FDCAN_Send_Enter();
+            motor_dm[1].FDCAN_Send_Enter();
+            motor_dm[2].FDCAN_Send_Enter();
+            motor_dm[3].FDCAN_Send_Enter();
         }
         else
         {
-            Motor_DM_4310.FDCAN_Send_Exit();
-            Motor_DM_8006.FDCAN_Send_Exit();
-            Motor_DM_3507.FDCAN_Send_Exit();
+            motor_dm[0].FDCAN_Send_Exit();
+            motor_dm[1].FDCAN_Send_Exit();
+            motor_dm[2].FDCAN_Send_Exit();
+            motor_dm[3].FDCAN_Send_Exit();
         }
 
         //开关2清零
         if (VofaData[7] == 1)
         {
-            Motor_DM_4310.FDCAN_Send_Save_Zero();
-            Motor_DM_8006.FDCAN_Send_Save_Zero();
-            Motor_DM_3507.FDCAN_Send_Save_Zero();
+            motor_dm[0].FDCAN_Send_Save_Zero();
+            motor_dm[1].FDCAN_Send_Save_Zero();
+            motor_dm[2].FDCAN_Send_Save_Zero();
+            motor_dm[3].FDCAN_Send_Save_Zero();
         }
     }
 
@@ -179,23 +148,7 @@ void Task1ms_TIM5_Callback()
     if (interaction_mod10 == 10)
     {
         interaction_mod10 = 0;
-        //斜坡计算
-        slope_4310.TIM_Calculate_PeriodElapsedCallback();
-        slope_8006.TIM_Calculate_PeriodElapsedCallback();
-        slope_3507.TIM_Calculate_PeriodElapsedCallback();
-
-        slope_x.Set_Now_Real(Arm_Control.Get_Now_Position_x());
-        slope_y.Set_Now_Real(Arm_Control.Get_Now_Position_x());
-        slope_x.TIM_Calculate_PeriodElapsedCallback();
-        slope_y.TIM_Calculate_PeriodElapsedCallback();
-
-        // 电机输出目标角度逆解算
-        Arm_Control.Set_Target_Position_x(slope_x.Get_Out());
-        Arm_Control.Set_Target_Position_y(slope_y.Get_Out());
-        Arm_Control.Set_Target_Position_x(slope_x.Get_Out());
-        Arm_Control.Set_Target_Position_y(slope_y.Get_Out());
-        Arm_Control.Arm_Solve_IK();
-        Arm_Control.Arm_Drive_Motors();
+        Arm_Control.TIM_10ms_PeriodElapsedCallback();
     }
 
     //1000Hz → 1ms
@@ -204,25 +157,7 @@ void Task1ms_TIM5_Callback()
     if (data_mod1 == 1)
     {
         data_mod1 = 0;
-
-        //斜坡输出给电机
-        Motor_DM_4310.Set_Control_Angle(slope_4310.Get_Out());
-        Motor_DM_8006.Set_Control_Angle(slope_8006.Get_Out());
-        Motor_DM_3507.Set_Control_Angle(slope_3507.Get_Out());
-
-        //TIM定时器中断发送回调函数
-        TIM_1ms_FDCAN_PeriodElapsedCallback();
-
-        // 1ms 一次：把当前 Control_Omega 等目标值通过 CAN 发给达妙电机
-        Motor_DM_4310.TIM_Send_PeriodElapsedCallback();
-        Motor_DM_8006.TIM_Send_PeriodElapsedCallback();
-        Motor_DM_3507.TIM_Send_PeriodElapsedCallback();
-
-        // 实际xy位置解算
-        Arm_Control.Set_Now_Angle_Upper(Motor_DM_8006.Get_Now_Angle());
-        Arm_Control.Set_Now_Angle_Fore(Motor_DM_4310.Get_Now_Angle());
-        Arm_Control.Set_Now_Angle_End(Motor_DM_3507.Get_Now_Angle());
-        Arm_Control.Arm_Solve_FK();
+        Arm_Control.TIM_1ms_PeriodElapsedCallback();
     }
 }
 
@@ -245,40 +180,7 @@ void Task_Init()
     // 使能调度时钟
     HAL_TIM_Base_Start_IT(&htim5);
 
-    //电机初始化
-    // 4. 达妙电机初始化（MIT模式）
-    uint8_t DM_Master_ID = 0x11;
-    uint8_t DM_CAN_ID = 0x01;
-
-    uint8_t DM_8006_Master_ID = 0x14;
-    uint8_t DM_8006_CAN_ID = 0x04;
-
-    uint8_t DM_3507_Master_ID = 0x05;
-    uint8_t DM_3507_CAN_ID = 0x06;
-
-    Motor_DM_4310.Init(&hfdcan2, DM_Master_ID, DM_CAN_ID, Motor_DM_Control_Method_NORMAL_MIT, 12.5f, 45.0f, 10.0f,
-                       10.261194f);
-    Motor_DM_8006.Init(&hfdcan2, DM_8006_Master_ID, DM_8006_CAN_ID, Motor_DM_Control_Method_NORMAL_MIT, 12.5f, 45.0f,
-                       20.0f,
-                       41.044777f);
-    Motor_DM_3507.Init(&hfdcan2, DM_3507_Master_ID, DM_3507_CAN_ID, Motor_DM_Control_Method_NORMAL_MIT, 12.5f, 50.0f,
-                       5.0f,
-                       10.261194f);
-    Motor_DM_4310.Set_K_P(20.0f);
-    Motor_DM_4310.Set_K_D(1.5f);
-
-    Motor_DM_8006.Set_K_P(20.0f);
-    Motor_DM_8006.Set_K_D(2.5f);
-
-    Motor_DM_3507.Set_K_P(4.0f);
-    Motor_DM_3507.Set_K_D(0.4f);
-
-    //斜坡函数初始化
-    slope_4310.Init(0.05f, 0.05f, Slope_First_TARGET);
-    slope_8006.Init(0.05f, 0.05f, Slope_First_TARGET);
-    slope_3507.Init(0.05f, 0.05f, Slope_First_TARGET);
-    slope_x.Init(2.0f, 2.0f, Slope_First_TARGET);
-    slope_y.Init(2.0f, 2.0f, Slope_First_TARGET);
+    Arm_Control.Init();
 
     //初始化完成
     init_finished = true;
@@ -287,15 +189,20 @@ void Task_Init()
     {
         slope_x.Set_Target(Vofa_Slider1);
         slope_y.Set_Target(Vofa_Slider2);
+        up_mode = (Enum_Up_Mode)Vofa_Slider3;
 
         //打印电机旋转情况
         tempFloat[0] = slope_x.Get_Out(); // 目标位置
         tempFloat[1] = slope_y.Get_Out();
-        tempFloat[2] = Arm_Control.Get_Now_Position_x(); // 实际位置
-        tempFloat[3] = Arm_Control.Get_Now_Position_y();
-        tempFloat[4] = VofaData[6];
-        tempFloat[5] = VofaData[7];
-        Vofa_Transmit(&huart1, 6);
+        // tempFloat[2] = Arm_Control.Get_Now_Position_x(); // 实际位置
+        // tempFloat[3] = Arm_Control.Get_Now_Position_y();
+        tempFloat[2] = motor_dm[0].Get_Control_Angle();
+        tempFloat[3] = motor_dm[1].Get_Control_Angle();
+        tempFloat[4] = motor_dm[2].Get_Control_Angle();
+        tempFloat[5] = motor_dm[3].Get_Control_Angle();
+        tempFloat[6] = VofaData[6];
+        tempFloat[7] = VofaData[7];
+        Vofa_Transmit(&huart1, 8);
     }
 }
 
