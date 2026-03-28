@@ -54,8 +54,9 @@ void Device_CAN1_Callback(Struct_FDCAN_Rx_Buffer* CAN_RxMessage)
 {
     switch (CAN_RxMessage->Header.Identifier)
     {
-    case(0x200):
+    case(0x202):
         {
+            motor_3508.FDCAN_RxCpltCallback(CAN_RxMessage->Data);
             break;
         }
     }
@@ -119,6 +120,7 @@ void Task1ms_TIM5_Callback()
         //开关1控制使能
         if (VofaData[6] == 1)
         {
+            flag_en = 1;
             motor_dm[0].FDCAN_Send_Enter();
             motor_dm[1].FDCAN_Send_Enter();
             motor_dm[2].FDCAN_Send_Enter();
@@ -126,6 +128,7 @@ void Task1ms_TIM5_Callback()
         }
         else
         {
+            flag_en = 0;
             motor_dm[0].FDCAN_Send_Exit();
             motor_dm[1].FDCAN_Send_Exit();
             motor_dm[2].FDCAN_Send_Exit();
@@ -142,13 +145,13 @@ void Task1ms_TIM5_Callback()
         }
     }
 
-    //100Hz → 10ms
-    static int interaction_mod10 = 0;
-    interaction_mod10++;
-    if (interaction_mod10 == 10)
+    //200Hz → 5ms
+    static int interaction_mod5 = 0;
+    interaction_mod5++;
+    if (interaction_mod5 == 5)
     {
-        interaction_mod10 = 0;
-        Arm_Control.TIM_10ms_PeriodElapsedCallback();
+        interaction_mod5 = 0;
+        Arm_Control.TIM_5ms_PeriodElapsedCallback();
     }
 
     //1000Hz → 1ms
@@ -189,17 +192,15 @@ void Task_Init()
     {
         slope_x.Set_Target(Vofa_Slider1);
         slope_y.Set_Target(Vofa_Slider2);
-        up_mode = (Enum_Up_Mode)Vofa_Slider3;
+        slope_3508.Set_Target(Vofa_Slider3);
+        up_mode = (Enum_Up_Mode)Vofa_Slider4;
 
         //打印电机旋转情况
         tempFloat[0] = slope_x.Get_Out(); // 目标位置
         tempFloat[1] = slope_y.Get_Out();
-        // tempFloat[2] = Arm_Control.Get_Now_Position_x(); // 实际位置
-        // tempFloat[3] = Arm_Control.Get_Now_Position_y();
-        tempFloat[2] = motor_dm[0].Get_Control_Angle();
-        tempFloat[3] = motor_dm[1].Get_Control_Angle();
-        tempFloat[4] = motor_dm[2].Get_Control_Angle();
-        tempFloat[5] = motor_dm[3].Get_Control_Angle();
+        tempFloat[2] = Arm_Control.Get_Now_Position_x(); // 实际位置
+        tempFloat[3] = Arm_Control.Get_Now_Position_y();
+        tempFloat[4] = Arm_Control.Get_Now_Position_z();
         tempFloat[6] = VofaData[6];
         tempFloat[7] = VofaData[7];
         Vofa_Transmit(&huart1, 8);

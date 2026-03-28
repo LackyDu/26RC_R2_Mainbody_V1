@@ -3,37 +3,54 @@
 //定义电机类
 //序号从顶端到末端
 Class_Motor_DM_Normal motor_dm[4];
+Class_Motor_DJI_C620 motor_3508;
 //电机输出斜坡
 Class_Slope slope_dm[4];
+Class_Slope slope_3508;
+Class_PID torque_PID[3];
 //路径规划
 Class_Slope slope_x;
 Class_Slope slope_y;
 // 末端工作模式
 Enum_Up_Mode up_mode;
+// 使能开始计算斜坡
+uint8_t flag_en;
 
 void Class_Arm_Control::Init()
 {
+    // 竖直大疆初始化
+    motor_3508.Init(&hfdcan1, Motor_DJI_ID_0x202, Motor_DJI_Control_Method_ANGLE);
+    motor_3508.PID_Omega.Init(4.5f, 0.0006f, 0.006f, 0.0f, 10.0f * PI, 16.0f * PI, 0.001f, 0.005f);
+    motor_3508.PID_Angle.Init(10.0f, 1.0f, 0.0f, 0.0f, 5.0f * PI, 5.0f * PI, 0.001f, 0.001f);
+
+    // 水平机械臂达妙初始化
     motor_dm[0].Init(&hfdcan2, 0x10, 0x00, Motor_DM_Control_Method_NORMAL_MIT, 12.5f, 30.0f, 20.0f, 41.044777f);
     motor_dm[1].Init(&hfdcan2, 0x11, 0x01, Motor_DM_Control_Method_NORMAL_MIT, 12.5f, 30.0f, 10.0f, 10.261194f);
     motor_dm[2].Init(&hfdcan2, 0x12, 0x02, Motor_DM_Control_Method_NORMAL_MIT, 12.5f, 30.0f, 10.0f, 10.261194f);
     motor_dm[3].Init(&hfdcan2, 0x13, 0x03, Motor_DM_Control_Method_NORMAL_MIT, 12.5f, 30.0f, 10.0f, 10.261194f);
 
-    motor_dm[0].Set_K_P(45.0f);
-    motor_dm[0].Set_K_D(2.5f);
-    motor_dm[1].Set_K_P(25.0f);
-    motor_dm[1].Set_K_D(2.5f);
-    motor_dm[2].Set_K_P(20.0f);
+    motor_dm[0].Set_K_P(60.0f);
+    motor_dm[0].Set_K_D(2.0f);
+    motor_dm[1].Set_K_P(50.0f);
+    motor_dm[1].Set_K_D(2.0f);
+    motor_dm[2].Set_K_P(25.0f);
     motor_dm[2].Set_K_D(1.5f);
-    motor_dm[3].Set_K_P(20.0f);
+    motor_dm[3].Set_K_P(25.0f);
     motor_dm[3].Set_K_D(1.5f);
 
+    // 力矩PID初始化
+    torque_PID[0].Init(35.0f, 0.0f, 0.0f, 0.0f, 3.0f, 3.0f, 0.001f, 0.005f);
+    torque_PID[1].Init(20.0f, 0.0f, 0.0f, 0.0f, 3.0f, 3.0f, 0.001f, 0.005f);
+    torque_PID[2].Init(1.0f, 0.0f, 0.0f, 0.0f, 2.0f, 2.0f, 0.001f, 0.005f);
+
     //斜坡函数初始化
-    slope_dm[0].Init(0.05f, 0.05f, Slope_First_REAL);
-    slope_dm[1].Init(0.05f, 0.05f, Slope_First_REAL);
-    slope_dm[2].Init(0.05f, 0.05f, Slope_First_REAL);
-    slope_dm[3].Init(0.05f, 0.05f, Slope_First_REAL);
-    slope_x.Init(2.0f, 2.0f, Slope_First_TARGET);
-    slope_y.Init(2.0f, 2.0f, Slope_First_TARGET);
+    slope_3508.Init(0.03f, 0.03, Slope_First_REAL);
+    slope_dm[0].Init(0.005f, 0.005f, Slope_First_REAL);
+    slope_dm[1].Init(0.005f, 0.005f, Slope_First_REAL);
+    slope_dm[2].Init(0.005f, 0.005f, Slope_First_REAL);
+    slope_dm[3].Init(0.005f, 0.005f, Slope_First_REAL);
+    slope_x.Init(1.0f, 1.0f, Slope_First_TARGET);
+    slope_y.Init(1.0f, 1.0f, Slope_First_TARGET);
 }
 
 void Class_Arm_Control::Arm_Solve_IK()
@@ -79,53 +96,42 @@ void Class_Arm_Control::Arm_Solve_IK()
 
 void Class_Arm_Control::Arm_Solve_FK()
 {
-    // 1. 从小臂电机角度反推内角 (angle_upper_fore)
-    float angle_upper_fore = 180.0f * DEG_TO_RAD - current_angle_fore;
+    // --- 1. 获取当前所有电机的真实角度 ---
+    current_angle_upper = motor_dm[0].Get_Now_Angle(); // 大臂
+    current_angle_fore = motor_dm[1].Get_Now_Angle(); // 小臂
+    current_angle_end = motor_dm[2].Get_Now_Angle(); // 手腕
+    current_angle_up = motor_dm[3].Get_Now_Angle(); // 俯仰
 
-    // 2. 利用余弦定理反推 center_sq (原点到手腕距离的平方)
-    float upper_sq = UPPER_ARM_LENGTH * UPPER_ARM_LENGTH;
-    float fore_sq = FORE_ARM_LENGTH * FORE_ARM_LENGTH;
+    // --- 2. 独立计算 Z 轴 (相对于相机/motor[0]) ---
+    // 根据俯仰角度直接计算高度偏移
+    current_z = sinf(current_angle_up) * UP_FIXED_HIGH;
 
-    // cos(angle_upper_fore) = (upper_sq + fore_sq - center_sq) / (2 * upper * fore)
-    float center_sq = upper_sq + fore_sq - 2 * UPPER_ARM_LENGTH * FORE_ARM_LENGTH * cosf(angle_upper_fore);
-    if (center_sq < 0.0f) center_sq = 0.0f; // 防止精度问题导致开方报错
-    float center = sqrtf(center_sq);
+    // --- 3. 计算末端在 XY 平面上的水平投影长度 ---
+    float L_horiz = END_ARM_LENGTH + cosf(current_angle_up) * UP_FIXED_HIGH;
 
-    // 3. 反推 angle_upper_center
-    float cos_upper_center = (upper_sq + center_sq - fore_sq) / (2 * UPPER_ARM_LENGTH * center);
-    Math_Constrain(&cos_upper_center, -1.0f, 1.0f);
-    float angle_upper_center = acosf(cos_upper_center);
+    // --- 4. 纯几何正运动学 (向量累加法) ---
+    // A. 大臂绝对角
+    // 根据 IK：target_angle_upper = ... - 90度。说明物理 0 度是指向 Y 轴正向。
+    // 所以转到标准笛卡尔坐标系需要 + 90度
+    float alpha = current_angle_upper + 90.0f * DEG_TO_RAD;
 
-    // 4. 从大臂电机角度反推 angle_center_base
-    // 根据 IK: target_angle_upper = angle_upper_center + angle_center_base - 90°
-    float angle_center_base = current_angle_upper + 90.0f * DEG_TO_RAD - angle_upper_center;
+    // B. 小臂绝对角
+    // 小臂是相对于大臂弯折的，直接将大臂绝对角与小臂相对角相加
+    float beta = alpha + current_angle_fore;
 
-    // 5. 核心：通过解一元二次方程求出指尖到原点的直线距离 D
-    // 在你的 IK 中存在以下数学关系：
-    // center_sq = (x - L)^2 + y^2
-    // y / x = tan(angle_center_base)
-    // 设 x = D*cos, y = D*sin 代入化简得到：D^2 - 2*L*cos*D + L^2 - center_sq = 0
-    float L = END_ARM_LENGTH;
-    float cos_base = cosf(angle_center_base);
-    float sin_base = sinf(angle_center_base);
+    // C. 末端执行器绝对角
+    // 手腕角度也是叠加在小臂上的
+    float gamma = beta + current_angle_end;
 
-    // 计算判别式
-    float discriminant = center_sq - L * L * sin_base * sin_base;
-    float D = 0.0f;
+    // --- 5. 坐标投影累加 ---
+    // 将三段连杆在 X 和 Y 轴上的投影直接相加，得出最真实的指尖坐标！
+    current_x = UPPER_ARM_LENGTH * cosf(alpha) +
+        FORE_ARM_LENGTH * cosf(beta) +
+        L_horiz * cosf(gamma);
 
-    if (discriminant >= 0.0f)
-    {
-        // 取正根，代表手臂向前伸出的实际距离
-        D = L * cos_base + sqrtf(discriminant);
-    }
-    else
-    {
-        D = L * cos_base; // 极端情况下的容错
-    }
-
-    // 6. 最终还原 X 和 Y
-    current_x = D * cos_base;
-    current_y = D * sin_base;
+    current_y = UPPER_ARM_LENGTH * sinf(alpha) +
+        FORE_ARM_LENGTH * sinf(beta) +
+        L_horiz * sinf(gamma);
 }
 
 void Class_Arm_Control::Arm_Drive_Motors()
@@ -137,13 +143,23 @@ void Class_Arm_Control::Arm_Drive_Motors()
     Math_Constrain(&target_angle_up, -50.0f * DEG_TO_RAD, 50.0f * DEG_TO_RAD);
 
     //设置电机目标值
-    slope_dm[0].Set_Target(target_angle_upper);
-    slope_dm[1].Set_Target(target_angle_fore);
-    slope_dm[2].Set_Target(target_angle_end);
-    slope_dm[3].Set_Target(target_angle_up);
+    if (flag_en)
+    {
+        slope_dm[0].Set_Target(target_angle_upper);
+        slope_dm[1].Set_Target(target_angle_fore);
+        slope_dm[2].Set_Target(target_angle_end);
+        slope_dm[3].Set_Target(target_angle_up);
+    }
+    else
+    {
+        slope_dm[0].Set_Target(motor_dm[0].Get_Now_Angle());
+        slope_dm[1].Set_Target(motor_dm[1].Get_Now_Angle());
+        slope_dm[2].Set_Target(motor_dm[2].Get_Now_Angle());
+        slope_dm[3].Set_Target(motor_dm[3].Get_Now_Angle());
+    }
 }
 
-void Class_Arm_Control::TIM_10ms_PeriodElapsedCallback()
+void Class_Arm_Control::TIM_5ms_PeriodElapsedCallback()
 {
     // 路径规划xy斜坡计算
     slope_x.Set_Now_Real(current_x);
@@ -158,6 +174,13 @@ void Class_Arm_Control::TIM_10ms_PeriodElapsedCallback()
     Arm_Drive_Motors();
 
     // 电机输出斜坡计算
+    slope_3508.Set_Now_Real(motor_3508.Get_Now_Angle());
+    slope_dm[0].Set_Now_Real(motor_dm[0].Get_Now_Angle());
+    slope_dm[1].Set_Now_Real(motor_dm[1].Get_Now_Angle());
+    slope_dm[2].Set_Now_Real(motor_dm[2].Get_Now_Angle());
+    slope_dm[3].Set_Now_Real(motor_dm[3].Get_Now_Angle());
+
+    slope_3508.TIM_Calculate_PeriodElapsedCallback();
     slope_dm[0].TIM_Calculate_PeriodElapsedCallback();
     slope_dm[1].TIM_Calculate_PeriodElapsedCallback();
     slope_dm[2].TIM_Calculate_PeriodElapsedCallback();
@@ -166,11 +189,35 @@ void Class_Arm_Control::TIM_10ms_PeriodElapsedCallback()
 
 void Class_Arm_Control::TIM_1ms_PeriodElapsedCallback()
 {
-    //斜坡输出给电机
+    // 力矩PID 更新实际值
+    torque_PID[0].Set_Now(motor_dm[0].Get_Now_Angle());
+    torque_PID[1].Set_Now(motor_dm[1].Get_Now_Angle());
+    torque_PID[2].Set_Now(motor_dm[2].Get_Now_Angle());
+
+    // 力矩PID 目标值输出给力矩
+    torque_PID[0].Set_Target(slope_dm[0].Get_Out());
+    torque_PID[1].Set_Target(slope_dm[1].Get_Out());
+    torque_PID[2].Set_Target(slope_dm[2].Get_Out());
+
+    // 力矩PID 计算力矩环输出
+    torque_PID[0].TIM_Calculate_PeriodElapsedCallback();
+    torque_PID[1].TIM_Calculate_PeriodElapsedCallback();
+    torque_PID[2].TIM_Calculate_PeriodElapsedCallback();
+
+    // 力矩PID 输出给电机力矩
+    motor_dm[0].Set_Control_Torque(torque_PID[0].Get_Out());
+    motor_dm[1].Set_Control_Torque(torque_PID[1].Get_Out());
+    motor_dm[2].Set_Control_Torque(torque_PID[2].Get_Out());
+
+    // 斜坡输出给位置
     motor_dm[0].Set_Control_Angle(slope_dm[0].Get_Out());
     motor_dm[1].Set_Control_Angle(slope_dm[1].Get_Out());
     motor_dm[2].Set_Control_Angle(slope_dm[2].Get_Out());
     motor_dm[3].Set_Control_Angle(slope_dm[3].Get_Out());
+
+    // 大疆斜坡输出
+    motor_3508.Set_Target_Angle(slope_3508.Get_Out());
+    motor_3508.TIM_Calculate_PeriodElapsedCallback();
 
     //TIM定时器中断发送回调函数
     TIM_1ms_FDCAN_PeriodElapsedCallback();
@@ -183,8 +230,5 @@ void Class_Arm_Control::TIM_1ms_PeriodElapsedCallback()
 
 
     // 实际xy位置解算
-    current_angle_upper = motor_dm[0].Get_Now_Angle();
-    current_angle_fore = motor_dm[1].Get_Now_Angle();
-    current_angle_end = motor_dm[2].Get_Now_Angle();
     Arm_Solve_FK();
 }

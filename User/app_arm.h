@@ -3,12 +3,16 @@
 
 #include "alg_slope.h"
 #include "dvc_motor_dm_h7.h"
+#include "dvc_motor_dji_h7.h"
 #include <cmath>
 
 extern Class_Motor_DM_Normal motor_dm[4];
 extern Class_Slope slope_dm[4];
+extern Class_Motor_DJI_C620 motor_3508;
+extern Class_Slope slope_3508;
 extern Class_Slope slope_x;
 extern Class_Slope slope_y;
+extern uint8_t flag_en;
 
 /* 机械臂物理尺寸定义 (单位: mm)
  x轴范围(290,700) y轴范围(51,351)*/
@@ -38,10 +42,11 @@ public:
     void Arm_Solve_FK();
     // 角度给电机输出
     void Arm_Drive_Motors();
-    void TIM_10ms_PeriodElapsedCallback();
+    void TIM_5ms_PeriodElapsedCallback();
     void TIM_1ms_PeriodElapsedCallback();
     inline float Get_Now_Position_x();
     inline float Get_Now_Position_y();
+    inline float Get_Now_Position_z();
 
 private:
     // 末端水平方向长度
@@ -60,9 +65,11 @@ private:
     // 正解算：当前末端坐标
     float target_x = 0.0f;
     float target_y = 0.0f;
+    float target_z = 0.0f;
 
     float current_x = 0.0f;
     float current_y = 0.0f;
+    float current_z =0.0f;
 };
 
 
@@ -74,6 +81,11 @@ inline float Class_Arm_Control::Get_Now_Position_x()
 inline float Class_Arm_Control::Get_Now_Position_y()
 {
     return current_y;
+}
+
+inline float Class_Arm_Control::Get_Now_Position_z()
+{
+    return current_z;
 }
 
 #endif
