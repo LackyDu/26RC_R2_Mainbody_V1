@@ -145,7 +145,7 @@ void Task1ms_TIM5_Callback()
     //100Hz → 10ms
     static int interaction_mod10 = 0;
     interaction_mod10++;
-    if (interaction_mod10 == 10)
+    if (interaction_mod10 == 5)
     {
         interaction_mod10 = 0;
         Arm_Control.TIM_10ms_PeriodElapsedCallback();
@@ -190,18 +190,22 @@ void Task_Init()
         slope_x.Set_Target(Vofa_Slider1);
         slope_y.Set_Target(Vofa_Slider2);
         up_mode = (Enum_Up_Mode)Vofa_Slider3;
+        // slope_dm[2].Set_Target(Vofa_Slider4);
 
         //打印电机旋转情况
         tempFloat[0] = slope_x.Get_Out(); // 目标位置
         tempFloat[1] = slope_y.Get_Out();
         // tempFloat[2] = Arm_Control.Get_Now_Position_x(); // 实际位置
         // tempFloat[3] = Arm_Control.Get_Now_Position_y();
-        tempFloat[2] = motor_dm[0].Get_Control_Angle();
-        tempFloat[3] = motor_dm[1].Get_Control_Angle();
-        tempFloat[4] = motor_dm[2].Get_Control_Angle();
-        tempFloat[5] = motor_dm[3].Get_Control_Angle();
-        tempFloat[6] = VofaData[6];
-        tempFloat[7] = VofaData[7];
+        tempFloat[2] = slope_dm[0].Get_Out();
+        tempFloat[3] = motor_dm[0].Get_Now_Angle();
+        tempFloat[4] = motor_dm_pid[0].Get_Out();
+        tempFloat[5] = slope_dm[1].Get_Out();
+        tempFloat[6] = motor_dm[1].Get_Now_Angle();
+        tempFloat[7] = motor_dm_pid[0].Get_Out();
+
+        // tempFloat[6] = VofaData[6];
+        // tempFloat[7] = VofaData[7];
         Vofa_Transmit(&huart1, 8);
     }
 }

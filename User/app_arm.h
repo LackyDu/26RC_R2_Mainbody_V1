@@ -3,10 +3,12 @@
 
 #include "alg_slope.h"
 #include "dvc_motor_dm_h7.h"
+#include "alg_pid.h"
 #include <cmath>
 
 extern Class_Motor_DM_Normal motor_dm[4];
 extern Class_Slope slope_dm[4];
+extern Class_PID motor_dm_pid[3];
 extern Class_Slope slope_x;
 extern Class_Slope slope_y;
 
@@ -16,7 +18,6 @@ extern Class_Slope slope_y;
 #define FORE_ARM_LENGTH     329.49f  // 小臂长度
 #define END_ARM_LENGTH    60.0f   // 横竖电机长度
 #define UP_FIXED_HIGH   113.5f // 电机到吸盘打印件长度
-
 #define UP_ANGLE    40.0f * DEG_TO_RAD
 
 enum Enum_Up_Mode

@@ -3,6 +3,7 @@
 //定义电机类
 //序号从顶端到末端
 Class_Motor_DM_Normal motor_dm[4];
+Class_PID motor_dm_pid[3];
 //电机输出斜坡
 Class_Slope slope_dm[4];
 //路径规划
@@ -18,22 +19,27 @@ void Class_Arm_Control::Init()
     motor_dm[2].Init(&hfdcan2, 0x12, 0x02, Motor_DM_Control_Method_NORMAL_MIT, 12.5f, 30.0f, 10.0f, 10.261194f);
     motor_dm[3].Init(&hfdcan2, 0x13, 0x03, Motor_DM_Control_Method_NORMAL_MIT, 12.5f, 30.0f, 10.0f, 10.261194f);
 
-    motor_dm[0].Set_K_P(45.0f);
-    motor_dm[0].Set_K_D(2.5f);
-    motor_dm[1].Set_K_P(25.0f);
-    motor_dm[1].Set_K_D(2.5f);
-    motor_dm[2].Set_K_P(20.0f);
+    // MIT模式速度环
+    motor_dm[0].Set_K_D(2.0f);
+    motor_dm[1].Set_K_D(2.0f);
     motor_dm[2].Set_K_D(1.5f);
+
+    // PID位置环
+    motor_dm_pid[0].Init(40.0f, 0.0f, 0.05f, 0.0f, 0.5f * PI, 0.5f * PI, 0.001f, 0.005f);
+    motor_dm_pid[1].Init(40.0f, 0.0f, 0.1f, 0.0f, 0.5f * PI, 0.5f * PI, 0.001f, 0.005f);
+    motor_dm_pid[2].Init(15.0f, 0.0f, 0.1f, 0.0f, 0.5f * PI, 0.5f * PI, 0.001f, 0.005f);
+
+    // 最末端直接MIT位置+力矩
     motor_dm[3].Set_K_P(20.0f);
     motor_dm[3].Set_K_D(1.5f);
 
     //斜坡函数初始化
-    slope_dm[0].Init(0.05f, 0.05f, Slope_First_REAL);
-    slope_dm[1].Init(0.05f, 0.05f, Slope_First_REAL);
-    slope_dm[2].Init(0.05f, 0.05f, Slope_First_REAL);
-    slope_dm[3].Init(0.05f, 0.05f, Slope_First_REAL);
-    slope_x.Init(2.0f, 2.0f, Slope_First_TARGET);
-    slope_y.Init(2.0f, 2.0f, Slope_First_TARGET);
+    slope_dm[0].Init(0.025f, 0.025f, Slope_First_REAL);
+    slope_dm[1].Init(0.025f, 0.025f, Slope_First_REAL);
+    slope_dm[2].Init(0.025f, 0.025f, Slope_First_REAL);
+    slope_dm[3].Init(0.025f, 0.025f, Slope_First_REAL);
+    slope_x.Init(1.0f, 1.0f, Slope_First_TARGET);
+    slope_y.Init(1.0f, 1.0f, Slope_First_TARGET);
 }
 
 void Class_Arm_Control::Arm_Solve_IK()
@@ -133,7 +139,7 @@ void Class_Arm_Control::Arm_Drive_Motors()
     // 输出值限幅
     Math_Constrain(&target_angle_upper, -85.0f * DEG_TO_RAD, 85.0f * DEG_TO_RAD);
     Math_Constrain(&target_angle_fore, -170.0f * DEG_TO_RAD, 170.0f * DEG_TO_RAD);
-    Math_Constrain(&target_angle_end, -40.0f * DEG_TO_RAD, 40.0f * DEG_TO_RAD);
+    Math_Constrain(&target_angle_end, -38.0f * DEG_TO_RAD, 38.0f * DEG_TO_RAD);
     Math_Constrain(&target_angle_up, -50.0f * DEG_TO_RAD, 50.0f * DEG_TO_RAD);
 
     //设置电机目标值
@@ -146,8 +152,6 @@ void Class_Arm_Control::Arm_Drive_Motors()
 void Class_Arm_Control::TIM_10ms_PeriodElapsedCallback()
 {
     // 路径规划xy斜坡计算
-    slope_x.Set_Now_Real(current_x);
-    slope_y.Set_Now_Real(current_y);
     slope_x.TIM_Calculate_PeriodElapsedCallback();
     slope_y.TIM_Calculate_PeriodElapsedCallback();
 
@@ -158,6 +162,11 @@ void Class_Arm_Control::TIM_10ms_PeriodElapsedCallback()
     Arm_Drive_Motors();
 
     // 电机输出斜坡计算
+    slope_dm[0].Set_Now_Real(motor_dm[0].Get_Now_Angle());
+    slope_dm[1].Set_Now_Real(motor_dm[1].Get_Now_Angle());
+    slope_dm[2].Set_Now_Real(motor_dm[2].Get_Now_Angle());
+    slope_dm[3].Set_Now_Real(motor_dm[3].Get_Now_Angle());
+
     slope_dm[0].TIM_Calculate_PeriodElapsedCallback();
     slope_dm[1].TIM_Calculate_PeriodElapsedCallback();
     slope_dm[2].TIM_Calculate_PeriodElapsedCallback();
@@ -166,21 +175,37 @@ void Class_Arm_Control::TIM_10ms_PeriodElapsedCallback()
 
 void Class_Arm_Control::TIM_1ms_PeriodElapsedCallback()
 {
-    //斜坡输出给电机
-    motor_dm[0].Set_Control_Angle(slope_dm[0].Get_Out());
-    motor_dm[1].Set_Control_Angle(slope_dm[1].Get_Out());
-    motor_dm[2].Set_Control_Angle(slope_dm[2].Get_Out());
+    // 更新实际值
+    motor_dm_pid[0].Set_Now(motor_dm[0].Get_Now_Angle());
+    motor_dm_pid[1].Set_Now(motor_dm[1].Get_Now_Angle());
+    motor_dm_pid[2].Set_Now(motor_dm[2].Get_Now_Angle());
+
+    // 斜坡输出给位置环
+    motor_dm_pid[0].Set_Target(slope_dm[0].Get_Out());
+    motor_dm_pid[1].Set_Target(slope_dm[1].Get_Out());
+    motor_dm_pid[2].Set_Target(slope_dm[2].Get_Out());
+
+    // 计算位置环输出
+    motor_dm_pid[0].TIM_Calculate_PeriodElapsedCallback();
+    motor_dm_pid[1].TIM_Calculate_PeriodElapsedCallback();
+    motor_dm_pid[2].TIM_Calculate_PeriodElapsedCallback();
+
+    // 位置环输出给电机
+    motor_dm[0].Set_Control_Omega(motor_dm_pid[0].Get_Out());
+    motor_dm[1].Set_Control_Omega(motor_dm_pid[1].Get_Out());
+    motor_dm[2].Set_Control_Omega(motor_dm_pid[2].Get_Out());
+
+    // 末端直接控制位置
     motor_dm[3].Set_Control_Angle(slope_dm[3].Get_Out());
 
     //TIM定时器中断发送回调函数
     TIM_1ms_FDCAN_PeriodElapsedCallback();
 
-    // 1ms 一次：把当前 Control_Omega 等目标值通过 CAN 发给达妙电机
+    // 1ms 一次：把当前目标值发给达妙电机
     motor_dm[0].TIM_Send_PeriodElapsedCallback();
     motor_dm[1].TIM_Send_PeriodElapsedCallback();
     motor_dm[2].TIM_Send_PeriodElapsedCallback();
     motor_dm[3].TIM_Send_PeriodElapsedCallback();
-
 
     // 实际xy位置解算
     current_angle_upper = motor_dm[0].Get_Now_Angle();
