@@ -13,8 +13,29 @@ Class_Slope slope_x;
 Class_Slope slope_y;
 // 末端工作模式
 Enum_Up_Mode up_mode;
-// 使能开始计算斜坡
-uint8_t flag_en;
+// 标志位
+uint8_t flag_slope_en; // 使能开始计算斜坡
+uint8_t flag_vision_receive; // 视觉数据接收完成
+//视觉KFS坐标
+KFS_Pos_struct KFS_Pos;
+
+void Class_Arm_Control::Arm_Catch_KFS()
+{
+    if (flag_vision_receive)
+    {
+        flag_vision_receive = 0;
+        slope_x.Set_Target(KFS_Pos.KFS_Pos_x);
+        slope_y.Set_Target(KFS_Pos.KFS_Pos_y);
+
+        // 3508控制z轴逻辑
+        float delta_z = KFS_Pos.KFS_Pos_z - end_level_height; // 目标高度差
+        float delta_angle = delta_z / PULLEY_R / 2.0f; // 高度转换为角度
+        delta_angle = -delta_angle; // 负转向上
+        float target_3508_angle = motor_3508.Get_Now_Angle() + delta_angle; // 增量累加到绝对角度上
+        Math_Constrain(&target_3508_angle, -32.0f, 0.0f);
+        slope_3508.Set_Target(target_3508_angle);
+    }
+}
 
 void Class_Arm_Control::Init()
 {
@@ -104,7 +125,8 @@ void Class_Arm_Control::Arm_Solve_FK()
 
     // --- 2. 独立计算 Z 轴 (相对于相机/motor[0]) ---
     // 根据俯仰角度直接计算高度偏移
-    current_z = sinf(current_angle_up) * UP_FIXED_HIGH;
+    end_level_height = sinf(current_angle_up) * UP_FIXED_HIGH - SUCKER_LENGTH;
+    current_z = end_level_height - motor_3508.Get_Now_Angle() * PULLEY_R * 2.0f;
 
     // --- 3. 计算末端在 XY 平面上的水平投影长度 ---
     float L_horiz = END_ARM_LENGTH + cosf(current_angle_up) * UP_FIXED_HIGH;
@@ -125,13 +147,8 @@ void Class_Arm_Control::Arm_Solve_FK()
 
     // --- 5. 坐标投影累加 ---
     // 将三段连杆在 X 和 Y 轴上的投影直接相加，得出最真实的指尖坐标！
-    current_x = UPPER_ARM_LENGTH * cosf(alpha) +
-        FORE_ARM_LENGTH * cosf(beta) +
-        L_horiz * cosf(gamma);
-
-    current_y = UPPER_ARM_LENGTH * sinf(alpha) +
-        FORE_ARM_LENGTH * sinf(beta) +
-        L_horiz * sinf(gamma);
+    current_x = UPPER_ARM_LENGTH * cosf(alpha) + FORE_ARM_LENGTH * cosf(beta) + L_horiz * cosf(gamma);
+    current_y = UPPER_ARM_LENGTH * sinf(alpha) + FORE_ARM_LENGTH * sinf(beta) + L_horiz * sinf(gamma);
 }
 
 void Class_Arm_Control::Arm_Drive_Motors()
@@ -143,7 +160,7 @@ void Class_Arm_Control::Arm_Drive_Motors()
     Math_Constrain(&target_angle_up, -50.0f * DEG_TO_RAD, 50.0f * DEG_TO_RAD);
 
     //设置电机目标值
-    if (flag_en)
+    if (flag_slope_en)
     {
         slope_dm[0].Set_Target(target_angle_upper);
         slope_dm[1].Set_Target(target_angle_fore);
@@ -227,7 +244,6 @@ void Class_Arm_Control::TIM_1ms_PeriodElapsedCallback()
     motor_dm[1].TIM_Send_PeriodElapsedCallback();
     motor_dm[2].TIM_Send_PeriodElapsedCallback();
     motor_dm[3].TIM_Send_PeriodElapsedCallback();
-
 
     // 实际xy位置解算
     Arm_Solve_FK();

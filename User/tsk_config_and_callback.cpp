@@ -41,6 +41,12 @@ extern "C" {
 bool init_finished = false;
 //控制算法类
 Class_Arm_Control Arm_Control;
+// 按键
+char button[8];
+char last_button[8];
+// 标志位
+uint8_t flag_zero;
+uint8_t flag_catch_begin;
 /* Private function declarations ---------------------------------------------*/
 
 /* Function prototypes -------------------------------------------------------*/
@@ -110,6 +116,16 @@ void Vofa_UART6_Callback()
  */
 void Task1ms_TIM5_Callback()
 {
+    static int alive_mod1000 = 0;
+    alive_mod1000++;
+    if (alive_mod1000 == 1000)
+    {
+        alive_mod1000 = 0;
+        if (VofaData[8])
+        {
+            Arm_Control.Arm_Catch_KFS();
+        }
+    }
     // 10Hz → 100ms
     static int alive_mod100 = 0;
     alive_mod100++;
@@ -118,9 +134,9 @@ void Task1ms_TIM5_Callback()
         alive_mod100 = 0;
 
         //开关1控制使能
-        if (VofaData[6] == 1)
+        if (VofaData[6])
         {
-            flag_en = 1;
+            flag_slope_en = 1;
             motor_dm[0].FDCAN_Send_Enter();
             motor_dm[1].FDCAN_Send_Enter();
             motor_dm[2].FDCAN_Send_Enter();
@@ -128,7 +144,7 @@ void Task1ms_TIM5_Callback()
         }
         else
         {
-            flag_en = 0;
+            flag_slope_en = 0;
             motor_dm[0].FDCAN_Send_Exit();
             motor_dm[1].FDCAN_Send_Exit();
             motor_dm[2].FDCAN_Send_Exit();
@@ -136,13 +152,23 @@ void Task1ms_TIM5_Callback()
         }
 
         //开关2清零
-        if (VofaData[7] == 1)
+        if (flag_zero)
         {
             motor_dm[0].FDCAN_Send_Save_Zero();
             motor_dm[1].FDCAN_Send_Save_Zero();
             motor_dm[2].FDCAN_Send_Save_Zero();
             motor_dm[3].FDCAN_Send_Save_Zero();
         }
+
+        // 按键状态更新
+        last_button[1] = button[1];
+        button[1] = VofaData[7];
+        last_button[2] = button[2];
+        button[2] = VofaData[8];
+
+        // 上升沿判断
+        flag_zero = !last_button[1] && button[1];
+        flag_catch_begin = !last_button[2] && button[2];
     }
 
     //200Hz → 5ms
@@ -170,12 +196,14 @@ void Task1ms_TIM5_Callback()
  */
 void Task_Init()
 {
+    HAL_Delay(1000);
+    // UART初始化
+    UART_DMA_Receive_init(&huart1, buffer_receive_1, buffer_receive_length_1);
+    UART_DMA_Receive_init(&huart10, buffer_receive_10, buffer_receive_length_10);
+
     // CAN总线初始化
     FDCAN_Init(&hfdcan1, Device_CAN1_Callback);
     FDCAN_Init(&hfdcan2, Device_CAN2_Callback);
-
-    // UART初始化
-    UART_DMA_Receive_init(&huart1, buffer_receive_1, buffer_receive_length_1); //配置串口1用于VOFA+
 
     // 定时器初始化
     TIM_Init(&htim5, Task1ms_TIM5_Callback);
@@ -190,9 +218,6 @@ void Task_Init()
 
     while (1)
     {
-        slope_x.Set_Target(Vofa_Slider1);
-        slope_y.Set_Target(Vofa_Slider2);
-        slope_3508.Set_Target(Vofa_Slider3);
         up_mode = (Enum_Up_Mode)Vofa_Slider4;
 
         //打印电机旋转情况
@@ -201,9 +226,14 @@ void Task_Init()
         tempFloat[2] = Arm_Control.Get_Now_Position_x(); // 实际位置
         tempFloat[3] = Arm_Control.Get_Now_Position_y();
         tempFloat[4] = Arm_Control.Get_Now_Position_z();
+        tempFloat[5] = motor_3508.Get_Now_Angle();
         tempFloat[6] = VofaData[6];
-        tempFloat[7] = VofaData[7];
-        Vofa_Transmit(&huart1, 8);
+        tempFloat[7] = flag_catch_begin;
+        tempFloat[8] = KFS_Pos.KFS_Pos_x;
+        tempFloat[9] = KFS_Pos.KFS_Pos_y;
+        tempFloat[10] = KFS_Pos.KFS_Pos_z;
+
+        Vofa_Transmit(&huart1, 11);
     }
 }
 
