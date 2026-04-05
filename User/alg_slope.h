@@ -46,6 +46,8 @@ public:
 
     inline void Set_Target(float __Target);
 
+    inline float Get_Target();
+
     void TIM_Calculate_PeriodElapsedCallback();
 
 protected:
@@ -133,6 +135,11 @@ inline void Class_Slope::Set_Decrease_Value(float __Decrease_Value)
 inline void Class_Slope::Set_Target(float __Target)
 {
     Target = __Target;
+}
+
+inline float Class_Slope::Get_Target()
+{
+    return Target;
 }
 
 #endif

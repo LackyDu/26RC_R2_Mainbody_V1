@@ -24,17 +24,35 @@ void Class_Arm_Control::Arm_Catch_KFS()
     if (flag_vision_receive)
     {
         flag_vision_receive = 0;
-        slope_x.Set_Target(KFS_Pos.KFS_Pos_x);
-        slope_y.Set_Target(KFS_Pos.KFS_Pos_y);
 
         // 3508控制z轴逻辑
-        float delta_z = KFS_Pos.KFS_Pos_z - end_level_height; // 目标高度差
+        delta_z = KFS_Pos.KFS_Pos_z - end_level_height; // 目标高度差
         float delta_angle = delta_z / PULLEY_R / 2.0f; // 高度转换为角度
         delta_angle = -delta_angle; // 负转向上
         float target_3508_angle = motor_3508.Get_Now_Angle() + delta_angle; // 增量累加到绝对角度上
         Math_Constrain(&target_3508_angle, -32.0f, 0.0f);
-        slope_3508.Set_Target(target_3508_angle);
+        if (Math_Abs(target_3508_angle - slope_3508.Get_Target()) > 0.2f)
+        {
+            slope_3508.Set_Target(target_3508_angle);
+        }
+
+        // 达妙控制xy轴逻辑
+        if (Math_Abs(delta_z) < 10.0f)
+        {
+            slope_x.Set_Target(KFS_Pos.KFS_Pos_x);
+            slope_y.Set_Target(KFS_Pos.KFS_Pos_y);
+            Pump_Suck_KFS;
+        }
     }
+}
+
+void Class_Arm_Control::Arm_Get_Ready()
+{
+    slope_x.Set_Target(ARM_READY_X);
+    slope_y.Set_Target(ARM_READY_Y);
+    slope_3508.Set_Target(- (ARM_READY_Z - end_level_height) / PULLEY_R / 2.0f);
+
+    Pump_Release_KFS;
 }
 
 void Class_Arm_Control::Init()
@@ -65,7 +83,7 @@ void Class_Arm_Control::Init()
     torque_PID[2].Init(1.0f, 0.0f, 0.0f, 0.0f, 2.0f, 2.0f, 0.001f, 0.005f);
 
     //斜坡函数初始化
-    slope_3508.Init(0.03f, 0.03, Slope_First_REAL);
+    slope_3508.Init(0.02f, 0.02, Slope_First_REAL);
     slope_dm[0].Init(0.005f, 0.005f, Slope_First_REAL);
     slope_dm[1].Init(0.005f, 0.005f, Slope_First_REAL);
     slope_dm[2].Init(0.005f, 0.005f, Slope_First_REAL);
@@ -154,10 +172,10 @@ void Class_Arm_Control::Arm_Solve_FK()
 void Class_Arm_Control::Arm_Drive_Motors()
 {
     // 输出值限幅
-    Math_Constrain(&target_angle_upper, -85.0f * DEG_TO_RAD, 85.0f * DEG_TO_RAD);
-    Math_Constrain(&target_angle_fore, -170.0f * DEG_TO_RAD, 170.0f * DEG_TO_RAD);
-    Math_Constrain(&target_angle_end, -40.0f * DEG_TO_RAD, 40.0f * DEG_TO_RAD);
-    Math_Constrain(&target_angle_up, -50.0f * DEG_TO_RAD, 50.0f * DEG_TO_RAD);
+    Math_Constrain(&target_angle_upper, -UPPER_ARM_ANGLE, UPPER_ARM_ANGLE);
+    Math_Constrain(&target_angle_fore, -FORE_ARM_ANGLE, 0.0f);
+    Math_Constrain(&target_angle_end, -END_ARM_ANGLE, END_ARM_ANGLE);
+    Math_Constrain(&target_angle_up, -UP_ANGLE, UP_ANGLE);
 
     //设置电机目标值
     if (flag_slope_en)

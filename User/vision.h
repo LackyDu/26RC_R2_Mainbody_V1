@@ -1,8 +1,10 @@
 #ifndef VISION_H
 #define VISION_H
 
-#define VISION_HEADER 0x0B
-#define VISION_TAIL   0x1A
+#define VISION_HEADER_1 0x0B
+#define VISION_HEADER_2 0x1C
+#define VISION_TAIL_1   0x1A
+#define VISION_TAIL_2   0x0C
 //坐标系：向前x轴 向右y轴 向上z轴
 #include "main.h"
 #include "arm_math.h"

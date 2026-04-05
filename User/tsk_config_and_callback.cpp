@@ -46,7 +46,6 @@ char button[8];
 char last_button[8];
 // 标志位
 uint8_t flag_zero;
-uint8_t flag_catch_begin;
 /* Private function declarations ---------------------------------------------*/
 
 /* Function prototypes -------------------------------------------------------*/
@@ -116,14 +115,19 @@ void Vofa_UART6_Callback()
  */
 void Task1ms_TIM5_Callback()
 {
-    static int alive_mod1000 = 0;
-    alive_mod1000++;
-    if (alive_mod1000 == 1000)
+    // 2Hz → 500ms
+    static int alive_mod500 = 0;
+    alive_mod500++;
+    if (alive_mod500 == 500)
     {
-        alive_mod1000 = 0;
+        alive_mod500 = 0;
         if (VofaData[8])
         {
             Arm_Control.Arm_Catch_KFS();
+        }
+        else
+        {
+            Arm_Control.Arm_Get_Ready();
         }
     }
     // 10Hz → 100ms
@@ -163,12 +167,9 @@ void Task1ms_TIM5_Callback()
         // 按键状态更新
         last_button[1] = button[1];
         button[1] = VofaData[7];
-        last_button[2] = button[2];
-        button[2] = VofaData[8];
 
         // 上升沿判断
         flag_zero = !last_button[1] && button[1];
-        flag_catch_begin = !last_button[2] && button[2];
     }
 
     //200Hz → 5ms
@@ -226,14 +227,15 @@ void Task_Init()
         tempFloat[2] = Arm_Control.Get_Now_Position_x(); // 实际位置
         tempFloat[3] = Arm_Control.Get_Now_Position_y();
         tempFloat[4] = Arm_Control.Get_Now_Position_z();
-        tempFloat[5] = motor_3508.Get_Now_Angle();
-        tempFloat[6] = VofaData[6];
-        tempFloat[7] = flag_catch_begin;
-        tempFloat[8] = KFS_Pos.KFS_Pos_x;
-        tempFloat[9] = KFS_Pos.KFS_Pos_y;
-        tempFloat[10] = KFS_Pos.KFS_Pos_z;
+        tempFloat[5] = motor_dm[0].Get_Now_Angle();
+        tempFloat[6] = motor_dm[1].Get_Now_Angle();
+        tempFloat[7] = motor_dm[2].Get_Now_Angle();
+        tempFloat[8] = Arm_Control.delta_z;
+        tempFloat[9] = KFS_Pos.KFS_Pos_x;
+        tempFloat[10] = KFS_Pos.KFS_Pos_y;
+        tempFloat[11] = KFS_Pos.KFS_Pos_z;
 
-        Vofa_Transmit(&huart1, 11);
+        Vofa_Transmit(&huart1, 12);
     }
 }
 
