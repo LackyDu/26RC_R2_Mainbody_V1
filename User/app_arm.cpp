@@ -50,7 +50,7 @@ void Class_Arm_Control::Arm_Get_Ready()
 {
     slope_x.Set_Target(ARM_READY_X);
     slope_y.Set_Target(ARM_READY_Y);
-    slope_3508.Set_Target(- (ARM_READY_Z - end_level_height) / PULLEY_R / 2.0f);
+    slope_3508.Set_Target(-(ARM_READY_Z - end_level_height) / PULLEY_R / 2.0f);
 
     Pump_Release_KFS;
 }
@@ -59,11 +59,11 @@ void Class_Arm_Control::Init()
 {
     // 竖直大疆初始化
     motor_3508.Init(&hfdcan1, Motor_DJI_ID_0x202, Motor_DJI_Control_Method_ANGLE);
-    motor_3508.PID_Omega.Init(4.5f, 0.0006f, 0.006f, 0.0f, 10.0f * PI, 16.0f * PI, 0.001f, 0.005f);
-    motor_3508.PID_Angle.Init(10.0f, 1.0f, 0.0f, 0.0f, 5.0f * PI, 5.0f * PI, 0.001f, 0.001f);
+    motor_3508.PID_Omega.Init(4.5f, 0.0006f, 0.0f, 0.0f, 10.0f * PI, 16.0f * PI, 0.001f, 0.005f);
+    motor_3508.PID_Angle.Init(10.0f, 0.5f, 0.0f, 0.0f, 5.0f * PI, 5.0f * PI, 0.001f, 0.001f);
 
     // 水平机械臂达妙初始化
-    motor_dm[0].Init(&hfdcan2, 0x10, 0x00, Motor_DM_Control_Method_NORMAL_MIT, 12.5f, 30.0f, 20.0f, 41.044777f);
+    motor_dm[0].Init(&hfdcan2, 0x10, 0x00, Motor_DM_Control_Method_NORMAL_MIT, 12.5f, 30.0f, 20.0f, 10.261194f);
     motor_dm[1].Init(&hfdcan2, 0x11, 0x01, Motor_DM_Control_Method_NORMAL_MIT, 12.5f, 30.0f, 10.0f, 10.261194f);
     motor_dm[2].Init(&hfdcan2, 0x12, 0x02, Motor_DM_Control_Method_NORMAL_MIT, 12.5f, 30.0f, 10.0f, 10.261194f);
     motor_dm[3].Init(&hfdcan2, 0x13, 0x03, Motor_DM_Control_Method_NORMAL_MIT, 12.5f, 30.0f, 10.0f, 10.261194f);
@@ -76,7 +76,7 @@ void Class_Arm_Control::Init()
     motor_dm[2].Set_K_D(1.5f);
     motor_dm[3].Set_K_P(25.0f);
     motor_dm[3].Set_K_D(1.5f);
-
+    
     // 力矩PID初始化
     torque_PID[0].Init(35.0f, 0.0f, 0.0f, 0.0f, 3.0f, 3.0f, 0.001f, 0.005f);
     torque_PID[1].Init(20.0f, 0.0f, 0.0f, 0.0f, 3.0f, 3.0f, 0.001f, 0.005f);
@@ -128,7 +128,7 @@ void Class_Arm_Control::Arm_Solve_IK()
     float angle_center_base = atan2f(target_y, target_x - end_level_length);
 
     // 计算目标输出角度
-    target_angle_upper = (angle_upper_center + angle_center_base - 90.0f * DEG_TO_RAD);
+    target_angle_upper = angle_upper_center + angle_center_base;
     target_angle_fore = -(180.0f * DEG_TO_RAD - angle_upper_fore);
     target_angle_end = -(90.0f * DEG_TO_RAD - angle_fore_center - (90.0f * DEG_TO_RAD - angle_center_base));
 }
@@ -172,7 +172,7 @@ void Class_Arm_Control::Arm_Solve_FK()
 void Class_Arm_Control::Arm_Drive_Motors()
 {
     // 输出值限幅
-    Math_Constrain(&target_angle_upper, -UPPER_ARM_ANGLE, UPPER_ARM_ANGLE);
+    Math_Constrain(&target_angle_upper, 0.0f, UPPER_ARM_ANGLE);
     Math_Constrain(&target_angle_fore, -FORE_ARM_ANGLE, 0.0f);
     Math_Constrain(&target_angle_end, -END_ARM_ANGLE, END_ARM_ANGLE);
     Math_Constrain(&target_angle_up, -UP_ANGLE, UP_ANGLE);
