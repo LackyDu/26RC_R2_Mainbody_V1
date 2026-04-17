@@ -68,7 +68,7 @@ void Class_Arm_Control::Init()
     motor_dm[2].Init(&hfdcan2, 0x12, 0x02, Motor_DM_Control_Method_NORMAL_MIT, 12.5f, 30.0f, 10.0f, 10.261194f);
     motor_dm[3].Init(&hfdcan2, 0x13, 0x03, Motor_DM_Control_Method_NORMAL_MIT, 12.5f, 30.0f, 10.0f, 10.261194f);
 
-    motor_dm[0].Set_K_P(60.0f);
+    motor_dm[0].Set_K_P(80.0f);
     motor_dm[0].Set_K_D(2.0f);
     motor_dm[1].Set_K_P(50.0f);
     motor_dm[1].Set_K_D(2.0f);
@@ -78,7 +78,7 @@ void Class_Arm_Control::Init()
     motor_dm[3].Set_K_D(1.5f);
     
     // 力矩PID初始化
-    torque_PID[0].Init(35.0f, 0.0f, 0.0f, 0.0f, 3.0f, 3.0f, 0.001f, 0.005f);
+    torque_PID[0].Init(40.0f, 0.0f, 0.0f, 0.0f, 3.0f, 3.0f, 0.001f, 0.005f);
     torque_PID[1].Init(20.0f, 0.0f, 0.0f, 0.0f, 3.0f, 3.0f, 0.001f, 0.005f);
     torque_PID[2].Init(1.0f, 0.0f, 0.0f, 0.0f, 2.0f, 2.0f, 0.001f, 0.005f);
 

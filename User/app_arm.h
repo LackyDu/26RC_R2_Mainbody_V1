@@ -28,8 +28,8 @@ extern KFS_Pos_struct KFS_Pos;
 
 /* 机械臂角度限幅 （单位: rad) */
 #define UPPER_ARM_ANGLE 150.0f * DEG_TO_RAD  // 大臂最大角度
-#define FORE_ARM_ANGLE 170.0f * DEG_TO_RAD  // 小臂最大角度
-#define END_ARM_ANGLE 40.0f * DEG_TO_RAD    // 手腕最大角度
+#define FORE_ARM_ANGLE 140.0f * DEG_TO_RAD  // 小臂最大角度
+#define END_ARM_ANGLE 30.0f * DEG_TO_RAD    // 手腕最大角度
 #define UP_ANGLE    45.0f * DEG_TO_RAD      // 末端电机最大角度
 
 /* 机械臂工作坐标位置 */
