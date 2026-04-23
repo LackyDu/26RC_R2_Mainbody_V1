@@ -19,21 +19,21 @@ extern KFS_Pos_struct KFS_Pos;
 
 /* 机械臂物理尺寸定义 (单位: mm)
  x轴范围(290,700) y轴范围(51,351) */
-#define UPPER_ARM_LENGTH    332.3f         // 大臂长度
-#define FORE_ARM_LENGTH     273.83f         // 小臂长度
+#define UPPER_ARM_LENGTH    357.3f         // 大臂长度
+#define FORE_ARM_LENGTH     298.83f         // 小臂长度
 #define END_ARM_LENGTH    60.0f             // 横竖电机长度
 #define UP_FIXED_HIGH   113.5f              // 电机到吸盘打印件长度
 #define SUCKER_LENGTH 24.0f                 // 末端水平电机到吸盘中心固定高度
-#define PULLEY_R   13.37f                   // 3508同步带轮半径
+#define PULLEY_R   14.32f                   // 3508同步带轮半径
 
 /* 机械臂角度限幅 （单位: rad) */
 #define UPPER_ARM_ANGLE 150.0f * DEG_TO_RAD  // 大臂最大角度
 #define FORE_ARM_ANGLE 140.0f * DEG_TO_RAD  // 小臂最大角度
-#define END_ARM_ANGLE 30.0f * DEG_TO_RAD    // 手腕最大角度
+#define END_ARM_ANGLE 50.0f * DEG_TO_RAD    // 手腕最大角度
 #define UP_ANGLE    45.0f * DEG_TO_RAD      // 末端电机最大角度
 
 /* 机械臂工作坐标位置 */
-#define ARM_READY_X 300.0f
+#define ARM_READY_X 350.0f
 #define ARM_READY_Y 200.0f
 #define ARM_READY_Z 200.0f
 

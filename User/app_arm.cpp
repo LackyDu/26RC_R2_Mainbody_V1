@@ -72,7 +72,7 @@ void Class_Arm_Control::Init()
     motor_dm[0].Set_K_D(2.0f);
     motor_dm[1].Set_K_P(50.0f);
     motor_dm[1].Set_K_D(2.0f);
-    motor_dm[2].Set_K_P(25.0f);
+    motor_dm[2].Set_K_P(30.0f);
     motor_dm[2].Set_K_D(1.5f);
     motor_dm[3].Set_K_P(25.0f);
     motor_dm[3].Set_K_D(1.5f);
@@ -80,7 +80,7 @@ void Class_Arm_Control::Init()
     // 力矩PID初始化
     torque_PID[0].Init(40.0f, 0.0f, 0.0f, 0.0f, 3.0f, 3.0f, 0.001f, 0.005f);
     torque_PID[1].Init(20.0f, 0.0f, 0.0f, 0.0f, 3.0f, 3.0f, 0.001f, 0.005f);
-    torque_PID[2].Init(1.0f, 0.0f, 0.0f, 0.0f, 2.0f, 2.0f, 0.001f, 0.005f);
+    torque_PID[2].Init(10.0f, 0.0f, 0.0f, 0.0f, 2.0f, 2.0f, 0.001f, 0.005f);
 
     //斜坡函数初始化
     slope_3508.Init(0.02f, 0.02, Slope_First_REAL);
