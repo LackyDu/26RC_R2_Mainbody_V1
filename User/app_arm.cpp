@@ -18,6 +18,7 @@ Enum_Up_Mode up_mode; // 机械臂末端工作模式
 Enum_Catch_Low_Status Catch_Low_Status; // 机械臂吸取下一层KFS任务状态
 Enum_Receive_Status Receive_Status; // 机械臂回收KFS任务状态
 Enum_Arm_Work_Status Arm_Work_Status; // 机械臂工作状态
+Enum_Arm_Work_Directions Arm_Work_Directions; // 机械臂吸取方向
 // 标志位
 uint8_t flag_slope_en; // 使能开始计算斜坡
 uint8_t flag_vision_receive; // 视觉数据接收完成
@@ -251,7 +252,7 @@ void Class_Arm_Control::Init()
 
 void Class_Arm_Control::Arm_Solve_IK()
 {
-    // 末端模式控制
+    // -----------------------末端模式控制-----------------------------
     if (up_mode == MODE_HIGH)
     {
         target_angle_up = UP_ANGLE;
@@ -264,13 +265,32 @@ void Class_Arm_Control::Arm_Solve_IK()
     }
     else if (up_mode == MODE_LOW)
     {
-
         target_angle_up = -DOWN_ANGLE;
         end_level_length = END_ARM_LENGTH + cos(DOWN_ANGLE) * UP_FIXED_HIGH;
     }
 
+    // ------------------------腕点分离-------------------------------
+    float wrist_x = target_x;
+    float wrist_y = target_y;
+    if (Arm_Work_Directions == ARM_LEFT)
+    {
+        wrist_x = target_x - end_level_length;
+        wrist_y = target_y;
+    }
+    else if (Arm_Work_Directions == ARM_FRONT)
+    {
+        wrist_x = target_x;
+        wrist_y = target_y - end_level_length;
+    }
+    else if (Arm_Work_Directions == ARM_RIGHT)
+    {
+        wrist_x = target_x + end_level_length;
+        wrist_y = target_y;
+    }
+
+    // -----------------------解算大臂和小臂----------------------------
     // 1. 计算目标距离（斜边）
-    float center_sq = (target_x - end_level_length) * (target_x - end_level_length) + target_y * target_y;
+    float center_sq = wrist_x * wrist_x + wrist_y * wrist_y;
     float center = sqrtf(center_sq);
 
     // 2. 增加物理限幅
@@ -289,44 +309,87 @@ void Class_Arm_Control::Arm_Solve_IK()
     float angle_upper_fore = acosf((upper_sq + fore_sq - center_sq) / (2 * UPPER_ARM_LENGTH * FORE_ARM_LENGTH));
     float angle_fore_center = acosf((fore_sq + center_sq - upper_sq) / (2 * FORE_ARM_LENGTH * center));
 
-    float angle_center_base = atan2f(target_y, target_x - end_level_length);
+    float angle_center_base = atan2f(wrist_y, wrist_x);
 
     // 计算目标输出角度
-    target_angle_upper = (angle_upper_center + angle_center_base - 90.0f * DEG_TO_RAD);
-    target_angle_fore = -(180.0f * DEG_TO_RAD - angle_upper_fore);
-    target_angle_end = -(90.0f * DEG_TO_RAD - angle_fore_center - (90.0f * DEG_TO_RAD - angle_center_base));
+    if (Arm_Work_Directions == ARM_LEFT)
+    {
+        target_angle_upper = (angle_upper_center + angle_center_base - 90.0f * DEG_TO_RAD);
+        target_angle_fore = -(180.0f * DEG_TO_RAD - angle_upper_fore);
+        target_angle_end = -(90.0f * DEG_TO_RAD - angle_fore_center - (90.0f * DEG_TO_RAD - angle_center_base));
+    }
+    else if (Arm_Work_Directions == ARM_FRONT)
+    {
+        target_angle_upper = (angle_upper_center + angle_center_base - 90.0f * DEG_TO_RAD);
+        target_angle_fore = -(180.0f * DEG_TO_RAD - angle_upper_fore);
+        target_angle_end = 90.0f * DEG_TO_RAD - (90.0f * DEG_TO_RAD - angle_fore_center - (90.0f * DEG_TO_RAD - angle_center_base));
+    }
+    // 向右和向左对称，符号相反
+    else if (Arm_Work_Directions == ARM_RIGHT)
+    {
+        target_angle_upper = -(90.0f * DEG_TO_RAD - (angle_center_base - angle_upper_center));
+        target_angle_fore = (180.0f * DEG_TO_RAD - angle_upper_fore);
+        target_angle_end = (180.0f * DEG_TO_RAD - angle_fore_center - angle_center_base);
+    }
 }
 
 void Class_Arm_Control::Arm_Solve_FK()
 {
     // --- 1. 获取当前所有电机的真实角度 ---
     current_angle_upper = motor_dm[0].Get_Now_Angle(); // 大臂
-    current_angle_fore = motor_dm[1].Get_Now_Angle(); // 小臂
-    current_angle_end = motor_dm[2].Get_Now_Angle(); // 手腕
-    current_angle_up = motor_dm[3].Get_Now_Angle(); // 俯仰
+    current_angle_fore = motor_dm[1].Get_Now_Angle();  // 小臂
+    current_angle_end = motor_dm[2].Get_Now_Angle();   // 手腕
+    current_angle_up = motor_dm[3].Get_Now_Angle();    // 俯仰
 
     // --- 2. 独立计算 Z 轴 (相对于相机/motor[0]) ---
-    // 根据俯仰角度直接计算高度偏移
     end_level_height = sinf(current_angle_up) * UP_FIXED_HIGH - SUCKER_LENGTH;
     current_z = end_level_height - motor_3508.Get_Now_Angle() * PULLEY_R * 2.0f;
-
-    // 计算KFS实际高度
     KFS_Pos_z = current_z + Vision_Pos.Vision_Pos_z;
 
     // --- 3. 计算末端在 XY 平面上的水平投影长度 ---
     float L_horiz = END_ARM_LENGTH + cosf(current_angle_up) * UP_FIXED_HIGH;
 
-    // --- 4. 纯几何正运动学 (向量累加法) ---
-    // A. 大臂绝对角
-    float alpha = current_angle_upper + 90.0f * DEG_TO_RAD;
+    // --- 4. 纯几何正运动学 (向量累加法，分方向处理) ---
+    float alpha = 0.0f; // 大臂绝对几何角
+    float beta = 0.0f;  // 小臂绝对几何角
+    float gamma = 0.0f; // 末端执行器绝对几何角
 
-    // B. 小臂绝对角
-    // 小臂是相对于大臂弯折的，直接将大臂绝对角与小臂相对角相加
-    float beta = alpha + current_angle_fore;
+    if (Arm_Work_Directions == ARM_LEFT)
+    {
+        // 还原 IK：target_angle_upper = alpha - 90
+        alpha = current_angle_upper + 90.0f * DEG_TO_RAD;
 
-    // C. 末端执行器绝对角
-    // 手腕角度也是叠加在小臂上的
-    float gamma = beta + current_angle_end;
+        // 还原 IK：小臂相对角是负数（内折）
+        beta = alpha + current_angle_fore;
+
+        // 还原 IK：target_angle_end = -(90 - fore_center - (90 - center_base))
+        // 绝对朝向 gamma = 180 度 (指向左)
+        gamma = beta + current_angle_end;
+    }
+    else if (Arm_Work_Directions == ARM_FRONT)
+    {
+        // 还原 IK：与向左相同
+        alpha = current_angle_upper + 90.0f * DEG_TO_RAD;
+        beta = alpha + current_angle_fore;
+
+        // 绝对朝向 gamma = 90 度 (指向前)
+        gamma = beta + current_angle_end;
+    }
+    else if (Arm_Work_Directions == ARM_RIGHT)
+    {
+        // 还原 IK：target_angle_upper = -(90 - (base - upper_center))
+        // 在右侧下肘位，大臂绝对角 = current_angle_upper + 90
+        alpha = current_angle_upper + 90.0f * DEG_TO_RAD;
+
+        // 还原 IK：target_angle_fore 是正数（外折）
+        // 因为小臂反折，我们需要正确累加它的角度
+        beta = alpha + current_angle_fore;
+
+        // 还原你的“手腕铁律”：target_angle_end = angle_center_base - 2*upper_center - fore_center
+        // 在你的铁律推导下，绝对朝向 gamma 应该强行补偿为 0 度 (指向右)
+        // 这里的符号必须与你在 IK 里推导的铁律匹配：
+        gamma = alpha - current_angle_fore - current_angle_end;
+    }
 
     // --- 5. 坐标投影累加 ---
     // 将三段连杆在 X 和 Y 轴上的投影直接相加，得出最真实的指尖坐标！

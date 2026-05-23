@@ -31,7 +31,7 @@ extern Vision_Pos_struct Vision_Pos;
 #define DOWN_ANGLE    50.0f * DEG_TO_RAD     // 末端电机向下最大角度
 
 /* 机械臂工作坐标位置 */
-#define ARM_READY_X 400.0f
+#define ARM_READY_X 500.0f
 #define ARM_READY_Y 200.0f
 #define ARM_READY_Z 200.0f
 
@@ -89,12 +89,25 @@ enum Enum_Arm_Work_Status
     ARM_CATCH,
     ARM_RECEIVE,
 };
-
 extern Enum_Arm_Work_Status Arm_Work_Status;
+
+/* 机械臂吸取方向定义 */
+enum Enum_Arm_Work_Directions
+{
+    ARM_LEFT,
+    ARM_FRONT,
+    ARM_RIGHT,
+};
+
+extern Enum_Arm_Work_Directions Arm_Work_Directions;
 
 class Class_Arm_Control
 {
 public:
+    float target_angle_upper = 0.0f;
+    float target_angle_fore = 0.0f;
+    float target_angle_end = 0.0f;
+    float target_angle_up = 0.0f;
     // KFS实际高度
     float KFS_Pos_z;
     void Init();
@@ -131,10 +144,7 @@ private:
     float target_y = 0.0f;
     float target_z = 0.0f;
 
-    float target_angle_upper = 0.0f;
-    float target_angle_fore = 0.0f;
-    float target_angle_end = 0.0f;
-    float target_angle_up = 0.0f;
+
 
     // 正解算：电机实际角度→吸盘实际坐标
     float current_angle_upper = 0.0f;
