@@ -12,12 +12,12 @@
 
 typedef struct
 {
-    float KFS_Pos_x;
-    float KFS_Pos_y;
-    float KFS_Pos_z;
-}KFS_Pos_struct;
+    float Vision_Pos_x;
+    float Vision_Pos_y;
+    float Vision_Pos_z;
+}Vision_Pos_struct;
 
-extern KFS_Pos_struct KFS_Pos;
+extern Vision_Pos_struct Vision_Pos;
 extern uint8_t flag_vision_receive;
 
 void vision_get_data(uint8_t *buffer, uint8_t length);//视觉数据解码函数

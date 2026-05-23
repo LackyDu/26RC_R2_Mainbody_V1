@@ -15,32 +15,47 @@ extern Class_Slope slope_x;
 extern Class_Slope slope_y;
 extern uint8_t flag_slope_en;
 extern uint8_t flag_vision_receive;
-extern KFS_Pos_struct KFS_Pos;
+extern Vision_Pos_struct Vision_Pos;
 
 /* 机械臂物理尺寸定义 (单位: mm)
  x轴范围(290,700) y轴范围(51,351) */
-#define UPPER_ARM_LENGTH    357.3f         // 大臂长度
+#define UPPER_ARM_LENGTH    357.3f          // 大臂长度
 #define FORE_ARM_LENGTH     298.83f         // 小臂长度
 #define END_ARM_LENGTH    60.0f             // 横竖电机长度
 #define UP_FIXED_HIGH   113.5f              // 电机到吸盘打印件长度
 #define SUCKER_LENGTH 24.0f                 // 末端水平电机到吸盘中心固定高度
 #define PULLEY_R   14.32f                   // 3508同步带轮半径
 
-/* 机械臂角度限幅 （单位: rad) */
-#define UPPER_ARM_ANGLE 150.0f * DEG_TO_RAD  // 大臂最大角度
-#define FORE_ARM_ANGLE 140.0f * DEG_TO_RAD  // 小臂最大角度
-#define END_ARM_ANGLE 50.0f * DEG_TO_RAD    // 手腕最大角度
-#define UP_ANGLE    45.0f * DEG_TO_RAD      // 末端电机最大角度
+/* 机械臂末端角度 */
+#define UP_ANGLE    45.0f * DEG_TO_RAD       // 末端电机向上最大角度
+#define DOWN_ANGLE    50.0f * DEG_TO_RAD     // 末端电机向下最大角度
 
 /* 机械臂工作坐标位置 */
-#define ARM_READY_X 350.0f
+#define ARM_READY_X 400.0f
 #define ARM_READY_Y 200.0f
 #define ARM_READY_Z 200.0f
 
-/* 功能函数定义 */
-#define Pump_Suck_KFS HAL_GPIO_WritePin(GPIOE, GPIO_PIN_13, GPIO_PIN_SET)
-#define Pump_Release_KFS HAL_GPIO_WritePin(GPIOE, GPIO_PIN_13, GPIO_PIN_RESET)
+/* 机械臂回收位置 */
+#define ARM_RECEIVE_X 300.0f
+#define ARM_RECEIVE_Y 200.0f
+#define ARM_RECEIVE_Z 500.0f
 
+/* 路径安全距离限幅 */
+#define SAFE_DSI_TO_360 200.0f
+#define ARM_SAFE_X 450.0f
+
+/* 功能函数定义 */
+// 开气泵
+#define Pump_Enable HAL_GPIO_WritePin(GPIOE, GPIO_PIN_9, GPIO_PIN_SET)
+#define Pump_Disable HAL_GPIO_WritePin(GPIOE, GPIO_PIN_9, GPIO_PIN_RESET)
+// 吸KFS
+#define Pump_Suck_KFS HAL_GPIO_WritePin(GPIOA, GPIO_PIN_2, GPIO_PIN_SET)
+#define Pump_Release_KFS HAL_GPIO_WritePin(GPIOA, GPIO_PIN_2, GPIO_PIN_RESET)
+// 吹气
+#define Blow_Enable HAL_GPIO_WritePin(GPIOA, GPIO_PIN_0, GPIO_PIN_SET)
+#define Blow_Disable HAL_GPIO_WritePin(GPIOA, GPIO_PIN_0, GPIO_PIN_RESET)
+
+/* 末端状态定义 */
 enum Enum_Up_Mode
 {
     MODE_NOMAL,
@@ -50,10 +65,38 @@ enum Enum_Up_Mode
 
 extern Enum_Up_Mode up_mode;
 
+/* 吸取低一层KFS任务定义 */
+enum Enum_Catch_Low_Status
+{
+    STEP_CATCH_EXTEND = 0, // 伸出X轴
+    STEP_CATCH_LOWER, // 降下Z轴
+    STEP_CATCHING, // 视觉微调与吸取
+};
+
+/* 回收KFS任务定义 */
+enum Enum_Receive_Status
+{
+    STEP_RECEIVE_LIFT = 0, // Z轴单独升高
+    STEP_RECEIVEING, // XY轴收回
+    STEP_RECEIVE_RELEASE, // 松开吸盘，开启吹气
+    STEP_RECEIVE_BLOWING, // 吹气计时中
+};
+
+/* 机械臂工作状态定义 */
+enum Enum_Arm_Work_Status
+{
+    ARM_READY,
+    ARM_CATCH,
+    ARM_RECEIVE,
+};
+
+extern Enum_Arm_Work_Status Arm_Work_Status;
+
 class Class_Arm_Control
 {
 public:
-    float delta_z = 0.0f;
+    // KFS实际高度
+    float KFS_Pos_z;
     void Init();
     // 解算当前坐标
     void Arm_Solve_IK();
@@ -64,15 +107,20 @@ public:
     // 定时器回调函数
     void TIM_5ms_PeriodElapsedCallback();
     void TIM_1ms_PeriodElapsedCallback();
+    void TIM_Task_PeriodElapsedCallback();
     // 应用层
-    void Arm_Catch_KFS();
+    void Arm_Catch_Nomal_KFS();
+    void Arm_Catch_Low_KFS();
     void Arm_Get_Ready();
+    void Arm_Receive_KFS();
 
     inline float Get_Now_Position_x();
     inline float Get_Now_Position_y();
     inline float Get_Now_Position_z();
 
 private:
+    // 竖直方向高度差
+    float delta_z = 0.0f;
     // 末端水平方向长度
     float end_level_length = 0.0f;
     // 末端竖直方向高度

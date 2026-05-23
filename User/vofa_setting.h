@@ -36,10 +36,10 @@ extern float tempFloat[25];
 
 /*需要的的按键则取消注释，不需要用的则注释掉*/
 
- #define UseVOFAKey1     //手自动切换
- #define UseVOFAKey2
+#define UseVOFAKey1     //手自动切换
+#define UseVOFAKey2
 #define UseVOFAKey3
-//#define UseVOFAKey4
+#define UseVOFAKey4
 
 /*需要的的遥控器则取消注释，不需要用的则注释掉*/
 
@@ -105,7 +105,7 @@ extern float tempFloat[25];
 #define Vofa_Key3 VofaData[8]
 #endif
 #ifdef UseVOFAKey4
-#define Vofa_Key4
+#define Vofa_Key4 VofaData[9]
 #endif
 
 #ifdef UseVOFABar1

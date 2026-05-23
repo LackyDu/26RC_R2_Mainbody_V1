@@ -1,32 +1,60 @@
 #include "app_arm.h"
-
-//定义电机类
-//序号从顶端到末端
-Class_Motor_DM_Normal motor_dm[4];
+//========================================================================
+//===========================以下是机械臂控制相关=============================
+//========================================================================
+// 定义电机类
+Class_Motor_DM_Normal motor_dm[4]; //序号从顶端到末端
 Class_Motor_DJI_C620 motor_3508;
-//电机输出斜坡
+// 电机输出斜坡
 Class_Slope slope_dm[4];
 Class_Slope slope_3508;
+// 扭矩PID
 Class_PID torque_PID[3];
-//路径规划
+// 路径规划斜坡
 Class_Slope slope_x;
 Class_Slope slope_y;
-// 末端工作模式
-Enum_Up_Mode up_mode;
+// 状态联合体
+Enum_Up_Mode up_mode; // 机械臂末端工作模式
+Enum_Catch_Low_Status Catch_Low_Status; // 机械臂吸取下一层KFS任务状态
+Enum_Receive_Status Receive_Status; // 机械臂回收KFS任务状态
+Enum_Arm_Work_Status Arm_Work_Status; // 机械臂工作状态
 // 标志位
 uint8_t flag_slope_en; // 使能开始计算斜坡
 uint8_t flag_vision_receive; // 视觉数据接收完成
-//视觉KFS坐标
-KFS_Pos_struct KFS_Pos;
+// 视觉接收坐标
+Vision_Pos_struct Vision_Pos;
+//========================================================================
 
-void Class_Arm_Control::Arm_Catch_KFS()
+/*
+ * 机械臂置于准备位置任务
+ */
+void Class_Arm_Control::Arm_Get_Ready()
+{
+    up_mode = MODE_NOMAL;
+    slope_x.Set_Target(ARM_READY_X);
+    slope_y.Set_Target(ARM_READY_Y);
+    slope_3508.Set_Target(-(ARM_READY_Z - end_level_height) / PULLEY_R / 2.0f);
+    Pump_Release_KFS;
+
+    // KFS状态机回到初始状态
+    Catch_Low_Status = STEP_CATCH_EXTEND;
+    Receive_Status = STEP_RECEIVE_LIFT;
+}
+
+/*
+ * 机械臂吸取上一层（常规）KFS任务
+ */
+void Class_Arm_Control::Arm_Catch_Nomal_KFS()
 {
     if (flag_vision_receive)
     {
         flag_vision_receive = 0;
 
+        // 选择末端模式
+        up_mode = MODE_NOMAL;
+
         // 3508控制z轴逻辑
-        delta_z = KFS_Pos.KFS_Pos_z - end_level_height; // 目标高度差
+        delta_z = Vision_Pos.Vision_Pos_z - end_level_height; // 目标高度差
         float delta_angle = delta_z / PULLEY_R / 2.0f; // 高度转换为角度
         delta_angle = -delta_angle; // 负转向上
         float target_3508_angle = motor_3508.Get_Now_Angle() + delta_angle; // 增量累加到绝对角度上
@@ -39,22 +67,151 @@ void Class_Arm_Control::Arm_Catch_KFS()
         // 达妙控制xy轴逻辑
         if (Math_Abs(delta_z) < 10.0f)
         {
-            slope_x.Set_Target(KFS_Pos.KFS_Pos_x);
-            slope_y.Set_Target(KFS_Pos.KFS_Pos_y);
+            slope_x.Set_Target(Vision_Pos.Vision_Pos_x);
+            slope_y.Set_Target(Vision_Pos.Vision_Pos_y);
             Pump_Suck_KFS;
         }
     }
 }
 
-void Class_Arm_Control::Arm_Get_Ready()
+/*
+ * 机械臂吸取下一层KFS任务
+ */
+void Class_Arm_Control::Arm_Catch_Low_KFS()
 {
-    slope_x.Set_Target(ARM_READY_X);
-    slope_y.Set_Target(ARM_READY_Y);
-    slope_3508.Set_Target(-(ARM_READY_Z - end_level_height) / PULLEY_R / 2.0f);
+    // 选择末端模式
+    up_mode = MODE_LOW;
 
-    Pump_Release_KFS;
+    // 状态机
+    switch (Catch_Low_Status)
+    {
+    case STEP_CATCH_EXTEND:
+        {
+            // 末端置于x轴的安全位置
+            slope_x.Set_Target(ARM_SAFE_X);
+
+            if (Math_Abs(current_x - ARM_SAFE_X) < 10.0f)
+            {
+                Catch_Low_Status = STEP_CATCH_LOWER;
+            }
+            break;
+        }
+    case STEP_CATCH_LOWER:
+        {
+            // 3508控制z轴降到底部
+            slope_3508.Set_Target(-0.1f); // 预留0.1容错
+
+            if (Math_Abs(motor_3508.Get_Now_Angle()) < 0.5f)
+            {
+                Catch_Low_Status = STEP_CATCHING;
+            }
+            break;
+        }
+    case STEP_CATCHING:
+        {
+            // 达妙控制xy轴微调并吸取
+            if (flag_vision_receive)
+            {
+                flag_vision_receive = 0;
+                slope_x.Set_Target(Vision_Pos.Vision_Pos_x);
+                slope_y.Set_Target(Vision_Pos.Vision_Pos_y);
+                Pump_Suck_KFS;
+            }
+            break;
+        }
+    }
 }
 
+/*
+ * 机械臂回收KFS任务
+ */
+void Class_Arm_Control::Arm_Receive_KFS()
+{
+    // 选择末端模式
+    up_mode = MODE_NOMAL;
+
+    // 吹气时间戳
+    static uint32_t blow_start_tick = 0;
+
+    switch (Receive_Status)
+    {
+    case STEP_RECEIVE_LIFT:
+        {
+            // z轴回收
+            slope_3508.Set_Target(-(ARM_RECEIVE_Z - end_level_height) / PULLEY_R / 2.0f);
+
+            // 高度进入安全区
+            if (current_z > SAFE_DSI_TO_360)
+            {
+                Receive_Status = STEP_RECEIVEING;
+            }
+            break;
+        }
+    case STEP_RECEIVEING:
+        {
+            slope_x.Set_Target(ARM_RECEIVE_X);
+            slope_y.Set_Target(ARM_RECEIVE_Y);
+
+            // 等待 XYZ 到位
+            if (Math_Abs(ARM_RECEIVE_X - current_x) < 10.0f && Math_Abs(ARM_RECEIVE_Y - current_y) < 10.0f && Math_Abs(ARM_RECEIVE_Z - current_z) < 10.0f)
+            {
+                Receive_Status = STEP_RECEIVE_RELEASE;
+            }
+            break;
+        }
+    case STEP_RECEIVE_RELEASE:
+        // 松开吸盘，气瓶吹气
+        Pump_Release_KFS;
+        Blow_Enable;
+
+        // 记录时间戳
+        blow_start_tick = HAL_GetTick();
+
+        Receive_Status = STEP_RECEIVE_BLOWING;
+        break;
+
+    case STEP_RECEIVE_BLOWING:
+        // 到 300ms 关气
+        if (HAL_GetTick() - blow_start_tick >= 300)
+        {
+            Blow_Disable;
+        }
+        break;
+    }
+}
+
+/* 机械臂任务调度中断回调函数 */
+void Class_Arm_Control::TIM_Task_PeriodElapsedCallback()
+{
+    switch (Arm_Work_Status)
+    {
+    case ARM_READY:
+        {
+            Arm_Get_Ready();
+            break;
+        }
+    case ARM_CATCH:
+        {
+            if (KFS_Pos_z < 0.0f)
+            {
+                Arm_Catch_Low_KFS();
+            }
+            else
+            {
+                Arm_Catch_Nomal_KFS();
+            }
+            break;
+        }
+    case ARM_RECEIVE:
+        {
+            Arm_Receive_KFS();
+        }
+    }
+}
+
+//========================================================================
+//===========================以下是机械臂解算相关=============================
+//========================================================================
 void Class_Arm_Control::Init()
 {
     // 竖直大疆初始化
@@ -76,13 +233,13 @@ void Class_Arm_Control::Init()
     motor_dm[2].Set_K_D(1.5f);
     motor_dm[3].Set_K_P(25.0f);
     motor_dm[3].Set_K_D(1.5f);
-    
+
     // 力矩PID初始化
     torque_PID[0].Init(40.0f, 0.0f, 0.0f, 0.0f, 3.0f, 3.0f, 0.001f, 0.005f);
     torque_PID[1].Init(20.0f, 0.0f, 0.0f, 0.0f, 3.0f, 3.0f, 0.001f, 0.005f);
     torque_PID[2].Init(10.0f, 0.0f, 0.0f, 0.0f, 2.0f, 2.0f, 0.001f, 0.005f);
 
-    //斜坡函数初始化
+    // 斜坡函数初始化
     slope_3508.Init(0.02f, 0.02, Slope_First_REAL);
     slope_dm[0].Init(0.005f, 0.005f, Slope_First_REAL);
     slope_dm[1].Init(0.005f, 0.005f, Slope_First_REAL);
@@ -107,18 +264,25 @@ void Class_Arm_Control::Arm_Solve_IK()
     }
     else if (up_mode == MODE_LOW)
     {
-        target_angle_up = -UP_ANGLE;
-        end_level_length = END_ARM_LENGTH + cos(UP_ANGLE) * UP_FIXED_HIGH;
+
+        target_angle_up = -DOWN_ANGLE;
+        end_level_length = END_ARM_LENGTH + cos(DOWN_ANGLE) * UP_FIXED_HIGH;
     }
 
     // 1. 计算目标距离（斜边）
     float center_sq = (target_x - end_level_length) * (target_x - end_level_length) + target_y * target_y;
     float center = sqrtf(center_sq);
 
-    // 2. 计算大臂和小臂之间的内角 (使用余弦定理)
+    // 2. 增加物理限幅
+    float max_reach = UPPER_ARM_LENGTH + FORE_ARM_LENGTH;
+    float min_reach = Math_Abs(UPPER_ARM_LENGTH - FORE_ARM_LENGTH);
+    Math_Constrain(&center, min_reach, max_reach);
+
+    // 3. 计算大臂和小臂之间的内角 (使用余弦定理)
     // 平方
     float upper_sq = UPPER_ARM_LENGTH * UPPER_ARM_LENGTH;
     float fore_sq = FORE_ARM_LENGTH * FORE_ARM_LENGTH;
+    center_sq = center * center;
 
     // 计算角度中间变量
     float angle_upper_center = acosf((upper_sq + center_sq - fore_sq) / (2 * UPPER_ARM_LENGTH * center));
@@ -128,7 +292,7 @@ void Class_Arm_Control::Arm_Solve_IK()
     float angle_center_base = atan2f(target_y, target_x - end_level_length);
 
     // 计算目标输出角度
-    target_angle_upper = angle_upper_center + angle_center_base;
+    target_angle_upper = (angle_upper_center + angle_center_base - 90.0f * DEG_TO_RAD);
     target_angle_fore = -(180.0f * DEG_TO_RAD - angle_upper_fore);
     target_angle_end = -(90.0f * DEG_TO_RAD - angle_fore_center - (90.0f * DEG_TO_RAD - angle_center_base));
 }
@@ -146,13 +310,14 @@ void Class_Arm_Control::Arm_Solve_FK()
     end_level_height = sinf(current_angle_up) * UP_FIXED_HIGH - SUCKER_LENGTH;
     current_z = end_level_height - motor_3508.Get_Now_Angle() * PULLEY_R * 2.0f;
 
+    // 计算KFS实际高度
+    KFS_Pos_z = current_z + Vision_Pos.Vision_Pos_z;
+
     // --- 3. 计算末端在 XY 平面上的水平投影长度 ---
     float L_horiz = END_ARM_LENGTH + cosf(current_angle_up) * UP_FIXED_HIGH;
 
     // --- 4. 纯几何正运动学 (向量累加法) ---
     // A. 大臂绝对角
-    // 根据 IK：target_angle_upper = ... - 90度。说明物理 0 度是指向 Y 轴正向。
-    // 所以转到标准笛卡尔坐标系需要 + 90度
     float alpha = current_angle_upper + 90.0f * DEG_TO_RAD;
 
     // B. 小臂绝对角
@@ -172,10 +337,10 @@ void Class_Arm_Control::Arm_Solve_FK()
 void Class_Arm_Control::Arm_Drive_Motors()
 {
     // 输出值限幅
-    Math_Constrain(&target_angle_upper, 0.0f, UPPER_ARM_ANGLE);
-    Math_Constrain(&target_angle_fore, -FORE_ARM_ANGLE, 0.0f);
-    Math_Constrain(&target_angle_end, -END_ARM_ANGLE, END_ARM_ANGLE);
-    Math_Constrain(&target_angle_up, -UP_ANGLE, UP_ANGLE);
+    Math_Constrain(&target_angle_upper, -63.0f * DEG_TO_RAD, 68.0f * DEG_TO_RAD);
+    Math_Constrain(&target_angle_fore, -131.0f * DEG_TO_RAD, 22.0f * DEG_TO_RAD);
+    Math_Constrain(&target_angle_end, -40.0f * DEG_TO_RAD, 68.0f * DEG_TO_RAD);
+    Math_Constrain(&target_angle_up, -51.0f * DEG_TO_RAD, 57.0f * DEG_TO_RAD);
 
     //设置电机目标值
     if (flag_slope_en)
@@ -214,6 +379,8 @@ void Class_Arm_Control::TIM_5ms_PeriodElapsedCallback()
     slope_dm[1].Set_Now_Real(motor_dm[1].Get_Now_Angle());
     slope_dm[2].Set_Now_Real(motor_dm[2].Get_Now_Angle());
     slope_dm[3].Set_Now_Real(motor_dm[3].Get_Now_Angle());
+    slope_x.Set_Now_Real(current_x);
+    slope_y.Set_Now_Real(current_y);
 
     slope_3508.TIM_Calculate_PeriodElapsedCallback();
     slope_dm[0].TIM_Calculate_PeriodElapsedCallback();

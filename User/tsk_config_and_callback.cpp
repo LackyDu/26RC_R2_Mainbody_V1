@@ -41,11 +41,7 @@ extern "C" {
 bool init_finished = false;
 //控制算法类
 Class_Arm_Control Arm_Control;
-// 按键
-char button[8];
-char last_button[8];
-// 标志位
-uint8_t flag_zero;
+
 /* Private function declarations ---------------------------------------------*/
 
 /* Function prototypes -------------------------------------------------------*/
@@ -100,36 +96,11 @@ void Device_CAN2_Callback(Struct_FDCAN_Rx_Buffer* CAN_RxMessage)
 }
 
 /**
- * @brief UART2串口绘图回调函数
- *
- * @param Buffer UART2收到的消息
- * @param Length 长度
- */
-void Vofa_UART6_Callback()
-{
-}
-
-/**
  * @brief TIM5任务回调函数,每1ms进入一次
  *
  */
 void Task1ms_TIM5_Callback()
 {
-    // 2Hz → 500ms
-    static int alive_mod500 = 0;
-    alive_mod500++;
-    if (alive_mod500 == 500)
-    {
-        alive_mod500 = 0;
-        if (VofaData[8])
-        {
-            Arm_Control.Arm_Catch_KFS();
-        }
-        else
-        {
-            Arm_Control.Arm_Get_Ready();
-        }
-    }
     // 10Hz → 100ms
     static int alive_mod100 = 0;
     alive_mod100++;
@@ -154,22 +125,23 @@ void Task1ms_TIM5_Callback()
             motor_dm[2].FDCAN_Send_Exit();
             motor_dm[3].FDCAN_Send_Exit();
         }
-
-        //开关2清零
-        if (flag_zero)
+        // 开关2清零
+        if (VofaData[7])
         {
             motor_dm[0].FDCAN_Send_Save_Zero();
             motor_dm[1].FDCAN_Send_Save_Zero();
             motor_dm[2].FDCAN_Send_Save_Zero();
             motor_dm[3].FDCAN_Send_Save_Zero();
         }
-
-        // 按键状态更新
-        last_button[1] = button[1];
-        button[1] = VofaData[7];
-
-        // 上升沿判断
-        flag_zero = !last_button[1] && button[1];
+        // 开关4控制气泵
+        if (VofaData[9])
+        {
+            Pump_Enable;
+        }
+        else
+        {
+            Pump_Disable;
+        }
     }
 
     //200Hz → 5ms
@@ -179,6 +151,7 @@ void Task1ms_TIM5_Callback()
     {
         interaction_mod5 = 0;
         Arm_Control.TIM_5ms_PeriodElapsedCallback();
+        Arm_Control.TIM_Task_PeriodElapsedCallback();
     }
 
     //1000Hz → 1ms
@@ -219,21 +192,21 @@ void Task_Init()
 
     while (1)
     {
-        up_mode = (Enum_Up_Mode)Vofa_Slider4;
-
+        // 遥控工作状态
+        Arm_Work_Status = (Enum_Arm_Work_Status)Vofa_Slider4;
         //打印电机旋转情况
         tempFloat[0] = slope_x.Get_Out(); // 目标位置
-        tempFloat[1] = slope_y.Get_Out();
+        tempFloat[1] = slope_dm[0].Get_Out();
         tempFloat[2] = Arm_Control.Get_Now_Position_x(); // 实际位置
         tempFloat[3] = Arm_Control.Get_Now_Position_y();
         tempFloat[4] = Arm_Control.Get_Now_Position_z();
         tempFloat[5] = motor_dm[0].Get_Now_Angle();
         tempFloat[6] = motor_dm[1].Get_Now_Angle();
         tempFloat[7] = motor_dm[2].Get_Now_Angle();
-        tempFloat[8] = Arm_Control.delta_z;
-        tempFloat[9] = KFS_Pos.KFS_Pos_x;
-        tempFloat[10] = KFS_Pos.KFS_Pos_y;
-        tempFloat[11] = KFS_Pos.KFS_Pos_z;
+        tempFloat[8] = motor_dm[3].Get_Now_Angle();
+        tempFloat[9] = Vision_Pos.Vision_Pos_x;
+        tempFloat[10] = Vision_Pos.Vision_Pos_y;
+        tempFloat[11] = Vision_Pos.Vision_Pos_z;
 
         Vofa_Transmit(&huart1, 12);
     }
