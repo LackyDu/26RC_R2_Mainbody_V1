@@ -193,26 +193,25 @@ void Task_Init()
     while (1)
     {
         // 遥控工作状态
+        Watch_KFS_Status = (Eunm_Watch_KFS_Status)Vofa_Slider2;
         Arm_Work_Directions = (Enum_Arm_Work_Directions)Vofa_Slider3;
         Arm_Work_Status = (Enum_Arm_Work_Status)Vofa_Slider4;
         //打印电机旋转情况
-        tempFloat[0] = slope_x.Get_Out(); // 目标位置
-        tempFloat[1] = slope_dm[0].Get_Out();
-        tempFloat[2] = Arm_Control.Get_Now_Position_x(); // 实际位置
-        tempFloat[3] = Arm_Control.Get_Now_Position_y();
-        tempFloat[4] = Arm_Control.Get_Now_Position_z();
-        tempFloat[5] = motor_dm[0].Get_Now_Angle();
-        tempFloat[6] = motor_dm[1].Get_Now_Angle();
-        tempFloat[7] = motor_dm[2].Get_Now_Angle();
-        tempFloat[8] = motor_dm[3].Get_Now_Angle();
-        // tempFloat[9] = Vision_Pos.Vision_Pos_x;
-        // tempFloat[10] = Vision_Pos.Vision_Pos_y;
-        // tempFloat[11] = Vision_Pos.Vision_Pos_z;
-        tempFloat[9] = Arm_Control.target_angle_upper;
-        tempFloat[10] = Arm_Control.target_angle_fore;
-        tempFloat[11] = Arm_Control.target_angle_end;
+        tempFloat[0] = Arm_Control.current_x; // 实际位置
+        tempFloat[1] = Arm_Control.current_y;
+        tempFloat[2] = Arm_Control.current_z;
+        tempFloat[3] = motor_dm[0].Get_Now_Angle();
+        tempFloat[4] = motor_dm[1].Get_Now_Angle();
+        tempFloat[5] = motor_dm[2].Get_Now_Angle();
+        tempFloat[6] = motor_dm[3].Get_Now_Angle();
+        tempFloat[7] = Vision_Pos.Vision_Pos_x;
+        tempFloat[8] = Vision_Pos.Vision_Pos_y;
+        tempFloat[9] =Vision_Pos.Vision_Pos_z;
+        tempFloat[10] = Arm_Control.Reality_Pos_x;
+        tempFloat[11] =Arm_Control.Reality_Pos_y;
+        tempFloat[12] =Arm_Control.Reality_Pos_z;
 
-        Vofa_Transmit(&huart1, 12);
+        Vofa_Transmit(&huart1, 13);
     }
 }
 

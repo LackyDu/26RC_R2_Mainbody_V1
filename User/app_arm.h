@@ -19,10 +19,10 @@ extern Vision_Pos_struct Vision_Pos;
 
 /* 机械臂物理尺寸定义 (单位: mm)
  x轴范围(290,700) y轴范围(51,351) */
-#define UPPER_ARM_LENGTH    357.3f          // 大臂长度
-#define FORE_ARM_LENGTH     298.83f         // 小臂长度
-#define END_ARM_LENGTH    60.0f             // 横竖电机长度
-#define UP_FIXED_HIGH   113.5f              // 电机到吸盘打印件长度
+#define UPPER_ARM_LENGTH    316.3f          // 大臂长度
+#define FORE_ARM_LENGTH     337.49f         // 小臂长度
+#define END_ARM_LENGTH    75.0f             // 横竖电机长度
+#define UP_FIXED_HIGH   153.5f              // 电机到吸盘打印件长度
 #define SUCKER_LENGTH 24.0f                 // 末端水平电机到吸盘中心固定高度
 #define PULLEY_R   14.32f                   // 3508同步带轮半径
 
@@ -31,18 +31,18 @@ extern Vision_Pos_struct Vision_Pos;
 #define DOWN_ANGLE    50.0f * DEG_TO_RAD     // 末端电机向下最大角度
 
 /* 机械臂工作坐标位置 */
-#define ARM_READY_X 500.0f
-#define ARM_READY_Y 200.0f
+#define ARM_READY_X 0.0f
+#define ARM_READY_Y 500.0f
 #define ARM_READY_Z 200.0f
 
 /* 机械臂回收位置 */
-#define ARM_RECEIVE_X 300.0f
-#define ARM_RECEIVE_Y 200.0f
-#define ARM_RECEIVE_Z 500.0f
+#define ARM_RECEIVE_X 0.0f
+#define ARM_RECEIVE_Y 500.0f
+#define ARM_RECEIVE_Z 600.0f
 
 /* 路径安全距离限幅 */
 #define SAFE_DSI_TO_360 200.0f
-#define ARM_SAFE_X 450.0f
+#define ARM_SAFE_Y 450.0f
 
 /* 功能函数定义 */
 // 开气泵
@@ -55,7 +55,7 @@ extern Vision_Pos_struct Vision_Pos;
 #define Blow_Enable HAL_GPIO_WritePin(GPIOA, GPIO_PIN_0, GPIO_PIN_SET)
 #define Blow_Disable HAL_GPIO_WritePin(GPIOA, GPIO_PIN_0, GPIO_PIN_RESET)
 
-/* 末端状态定义 */
+/* 模式：末端状态定义 */
 enum Enum_Up_Mode
 {
     MODE_NOMAL,
@@ -65,7 +65,38 @@ enum Enum_Up_Mode
 
 extern Enum_Up_Mode up_mode;
 
-/* 吸取低一层KFS任务定义 */
+/* 模式：机械臂吸取方向定义 */
+enum Enum_Arm_Work_Directions
+{
+    ARM_FRONT,
+    ARM_LEFT,
+    ARM_RIGHT,
+};
+
+extern Enum_Arm_Work_Directions Arm_Work_Directions;
+
+/* 主状态：机械臂工作状态定义 */
+enum Enum_Arm_Work_Status
+{
+    ARM_READY,
+    ARM_CATCH,
+    ARM_RECEIVE,
+    ARM_WATCH_KFS,
+};
+
+extern Enum_Arm_Work_Status Arm_Work_Status;
+
+/* 一级子状态：摄像头看全局状态定义 */
+enum Eunm_Watch_KFS_Status
+{
+    STEP_WATCH_LEFT,
+    STEP_WATCH_FRONT,
+    STEP_WATCH_RIGHT,
+};
+
+extern Eunm_Watch_KFS_Status Watch_KFS_Status;
+
+/* 一级子状态：吸取低一层KFS任务定义 */
 enum Enum_Catch_Low_Status
 {
     STEP_CATCH_EXTEND = 0, // 伸出X轴
@@ -73,7 +104,7 @@ enum Enum_Catch_Low_Status
     STEP_CATCHING, // 视觉微调与吸取
 };
 
-/* 回收KFS任务定义 */
+/* 一级子状态：回收KFS任务定义 */
 enum Enum_Receive_Status
 {
     STEP_RECEIVE_LIFT = 0, // Z轴单独升高
@@ -81,25 +112,6 @@ enum Enum_Receive_Status
     STEP_RECEIVE_RELEASE, // 松开吸盘，开启吹气
     STEP_RECEIVE_BLOWING, // 吹气计时中
 };
-
-/* 机械臂工作状态定义 */
-enum Enum_Arm_Work_Status
-{
-    ARM_READY,
-    ARM_CATCH,
-    ARM_RECEIVE,
-};
-extern Enum_Arm_Work_Status Arm_Work_Status;
-
-/* 机械臂吸取方向定义 */
-enum Enum_Arm_Work_Directions
-{
-    ARM_LEFT,
-    ARM_FRONT,
-    ARM_RIGHT,
-};
-
-extern Enum_Arm_Work_Directions Arm_Work_Directions;
 
 class Class_Arm_Control
 {
@@ -109,7 +121,20 @@ public:
     float target_angle_end = 0.0f;
     float target_angle_up = 0.0f;
     // KFS实际高度
-    float KFS_Pos_z;
+    float Reality_Pos_x = 0.0f;
+    float Reality_Pos_y = 0.0f;
+    float Reality_Pos_z = 0.0f;
+
+    // 末端载摄像头电机实际坐标
+    float current_camera_x = 0.0f;
+    float current_camera_y = 0.0f;
+    // 竖直方向高度差
+    float delta_z = 0.0f;
+
+    float current_x = 0.0f;
+    float current_y = 0.0f;
+    float current_z = 0.0f;
+
     void Init();
     // 解算当前坐标
     void Arm_Solve_IK();
@@ -117,11 +142,14 @@ public:
     void Arm_Solve_FK();
     // 角度给电机输出
     void Arm_Drive_Motors();
+    // 视觉坐标变换
+    void Set_Relative_To_Reality();
     // 定时器回调函数
     void TIM_5ms_PeriodElapsedCallback();
     void TIM_1ms_PeriodElapsedCallback();
     void TIM_Task_PeriodElapsedCallback();
     // 应用层
+    void Arm_Watch_KFS();
     void Arm_Catch_Nomal_KFS();
     void Arm_Catch_Low_KFS();
     void Arm_Get_Ready();
@@ -132,8 +160,6 @@ public:
     inline float Get_Now_Position_z();
 
 private:
-    // 竖直方向高度差
-    float delta_z = 0.0f;
     // 末端水平方向长度
     float end_level_length = 0.0f;
     // 末端竖直方向高度
@@ -145,16 +171,13 @@ private:
     float target_z = 0.0f;
 
 
-
     // 正解算：电机实际角度→吸盘实际坐标
     float current_angle_upper = 0.0f;
     float current_angle_fore = 0.0f;
     float current_angle_end = 0.0f;
     float current_angle_up = 0.0f;
 
-    float current_x = 0.0f;
-    float current_y = 0.0f;
-    float current_z = 0.0f;
+
 };
 
 
