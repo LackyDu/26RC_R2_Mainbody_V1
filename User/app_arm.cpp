@@ -9,7 +9,7 @@ Class_Motor_DJI_C620 motor_3508;
 Class_Slope slope_dm[4];
 Class_Slope slope_3508;
 // 扭矩PID
-Class_PID torque_PID[3];
+Class_PID torque_PID[4];
 // 路径规划斜坡
 Class_Slope slope_x;
 Class_Slope slope_y;
@@ -268,28 +268,29 @@ void Class_Arm_Control::Init()
     motor_dm[2].Init(&hfdcan2, 0x12, 0x02, Motor_DM_Control_Method_NORMAL_MIT, 12.5f, 30.0f, 10.0f, 10.261194f);
     motor_dm[3].Init(&hfdcan2, 0x13, 0x03, Motor_DM_Control_Method_NORMAL_MIT, 12.5f, 30.0f, 10.0f, 10.261194f);
 
-    motor_dm[0].Set_K_P(100.0f);
+    motor_dm[0].Set_K_P(300.0f);
     motor_dm[0].Set_K_D(2.0f);
-    motor_dm[1].Set_K_P(80.0f);
+    motor_dm[1].Set_K_P(100.0f);
     motor_dm[1].Set_K_D(2.0f);
-    motor_dm[2].Set_K_P(60.0f);
+    motor_dm[2].Set_K_P(70.0f);
     motor_dm[2].Set_K_D(1.5f);
-    motor_dm[3].Set_K_P(60.0f);
+    motor_dm[3].Set_K_P(80.0f);
     motor_dm[3].Set_K_D(1.5f);
 
     // 力矩PID初始化
-    torque_PID[0].Init(40.0f, 0.0f, 0.0f, 0.0f, 3.0f, 3.0f, 0.001f, 0.005f);
-    torque_PID[1].Init(30.0f, 0.0f, 0.0f, 0.0f, 3.0f, 3.0f, 0.001f, 0.005f);
-    torque_PID[2].Init(10.0f, 0.0f, 0.0f, 0.0f, 2.0f, 2.0f, 0.001f, 0.005f);
+    torque_PID[0].Init(200.0f, 0.0f, 0.0f, 0.0f, 3.0f, 3.0f, 0.001f, 0.005f);
+    torque_PID[1].Init(80.0f, 0.0f, 0.0f, 0.0f, 3.0f, 3.0f, 0.001f, 0.005f);
+    torque_PID[2].Init(20.0f, 0.0f, 0.0f, 0.0f, 2.0f, 2.0f, 0.001f, 0.005f);
+    torque_PID[3].Init(80.0f, 0.0f, 0.0f, 0.0f, 2.0f, 2.0f, 0.001f, 0.005f);
 
     // 斜坡函数初始化
     slope_3508.Init(0.02f, 0.02, Slope_First_REAL);
     slope_dm[0].Init(0.005f, 0.005f, Slope_First_REAL);
-    slope_dm[1].Init(0.005f, 0.005f, Slope_First_REAL);
-    slope_dm[2].Init(0.005f, 0.005f, Slope_First_REAL);
+    slope_dm[1].Init(0.01f, 0.01f, Slope_First_REAL);
+    slope_dm[2].Init(0.01f, 0.01f, Slope_First_REAL);
     slope_dm[3].Init(0.005f, 0.005f, Slope_First_REAL);
-    slope_x.Init(1.0f, 1.0f, Slope_First_TARGET);
-    slope_y.Init(1.0f, 1.0f, Slope_First_TARGET);
+    slope_x.Init(1.5f, 1.5f, Slope_First_TARGET);
+    slope_y.Init(1.5f, 1.5f, Slope_First_TARGET);
 }
 
 void Class_Arm_Control::Arm_Solve_IK()
@@ -488,21 +489,25 @@ void Class_Arm_Control::TIM_1ms_PeriodElapsedCallback()
     torque_PID[0].Set_Now(motor_dm[0].Get_Now_Angle());
     torque_PID[1].Set_Now(motor_dm[1].Get_Now_Angle());
     torque_PID[2].Set_Now(motor_dm[2].Get_Now_Angle());
+    torque_PID[3].Set_Now(motor_dm[3].Get_Now_Angle());
 
     // 力矩PID 目标值输出给力矩
     torque_PID[0].Set_Target(slope_dm[0].Get_Out());
     torque_PID[1].Set_Target(slope_dm[1].Get_Out());
     torque_PID[2].Set_Target(slope_dm[2].Get_Out());
+    torque_PID[3].Set_Target(slope_dm[3].Get_Out());
 
     // 力矩PID 计算力矩环输出
     torque_PID[0].TIM_Calculate_PeriodElapsedCallback();
     torque_PID[1].TIM_Calculate_PeriodElapsedCallback();
     torque_PID[2].TIM_Calculate_PeriodElapsedCallback();
+    torque_PID[3].TIM_Calculate_PeriodElapsedCallback();
 
     // 力矩PID 输出给电机力矩
     motor_dm[0].Set_Control_Torque(torque_PID[0].Get_Out());
     motor_dm[1].Set_Control_Torque(torque_PID[1].Get_Out());
     motor_dm[2].Set_Control_Torque(torque_PID[2].Get_Out());
+    motor_dm[3].Set_Control_Torque(torque_PID[3].Get_Out());
 
     // 斜坡输出给位置
     motor_dm[0].Set_Control_Angle(slope_dm[0].Get_Out());

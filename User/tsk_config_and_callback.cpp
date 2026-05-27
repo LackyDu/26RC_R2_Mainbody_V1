@@ -206,7 +206,7 @@ void Task_Init()
         tempFloat[6] = motor_dm[3].Get_Now_Angle();
         tempFloat[7] = Vision_Pos.Vision_Pos_x;
         tempFloat[8] = Vision_Pos.Vision_Pos_y;
-        tempFloat[9] =Vision_Pos.Vision_Pos_z;
+        tempFloat[9] = Vision_Pos.Vision_Pos_z;
         tempFloat[10] = Arm_Control.Reality_Pos_x;
         tempFloat[11] =Arm_Control.Reality_Pos_y;
         tempFloat[12] =Arm_Control.Reality_Pos_z;

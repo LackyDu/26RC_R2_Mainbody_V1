@@ -10,6 +10,7 @@
 extern Class_Motor_DM_Normal motor_dm[4];
 extern Class_Slope slope_dm[4];
 extern Class_Motor_DJI_C620 motor_3508;
+extern Class_PID torque_PID[4];
 extern Class_Slope slope_3508;
 extern Class_Slope slope_x;
 extern Class_Slope slope_y;
