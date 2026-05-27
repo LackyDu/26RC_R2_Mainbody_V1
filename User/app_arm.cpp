@@ -20,6 +20,7 @@ Enum_Catch_Low_Status Catch_Low_Status; // 机械臂吸取下一层KFS任务状�
 Enum_Receive_Status Receive_Status; // 机械臂回收KFS任务状态
 Enum_Arm_Work_Status Arm_Work_Status; // 机械臂工作状态
 Enum_Arm_Work_Directions Arm_Work_Directions; // 机械臂吸取方向
+Enum_Arm_Receive_Positions Arm_Receive_Positions = ARM_RECEIVE_LEFT; // 机械臂存放位置
 // 标志位
 uint8_t flag_slope_en; // 使能开始计算斜坡
 uint8_t flag_vision_receive; // 视觉数据接收完成
@@ -32,9 +33,22 @@ Vision_Pos_struct Vision_Pos;
  */
 void Class_Arm_Control::Arm_Get_Ready()
 {
-    up_mode = MODE_NOMAL;
-    slope_x.Set_Target(ARM_READY_X);
-    slope_y.Set_Target(ARM_READY_Y);
+    up_mode = MODE_LOW;
+    if (Arm_Work_Directions == ARM_WORK_FRONT)
+    {
+        slope_x.Set_Target(ARM_READY_F_X);
+        slope_y.Set_Target(ARM_READY_F_Y);
+    }
+    if (Arm_Work_Directions == ARM_WORK_LEFT)
+    {
+        slope_x.Set_Target(ARM_READY_L_X);
+        slope_y.Set_Target(ARM_READY_L_Y);
+    }
+    if (Arm_Work_Directions == ARM_WORK_RIGHT)
+    {
+        slope_x.Set_Target(ARM_READY_R_X);
+        slope_y.Set_Target(ARM_READY_R_Y);
+    }
     slope_3508.Set_Target(-(ARM_READY_Z - end_level_height) / PULLEY_R / 2.0f);
     Pump_Release_KFS;
 
@@ -82,17 +96,24 @@ void Class_Arm_Control::Arm_Catch_Nomal_KFS()
 void Class_Arm_Control::Arm_Catch_Low_KFS()
 {
     // 选择末端模式
-    up_mode = MODE_LOW;
+    up_mode = MODE_NOMAL;
 
     // 状态机
     switch (Catch_Low_Status)
     {
     case STEP_CATCH_EXTEND:
         {
-            // 末端置于x轴的安全位置
-            slope_x.Set_Target(ARM_SAFE_Y);
+            if (Arm_Work_Directions == ARM_WORK_FRONT)
+            {
+                // 末端置于y轴的安全位置
+                slope_y.Set_Target(ARM_SAFE_Y);
 
-            if (Math_Abs(current_x - ARM_SAFE_Y) < 10.0f)
+                if (Math_Abs(current_y - ARM_SAFE_Y) < 10.0f)
+                {
+                    Catch_Low_Status = STEP_CATCH_LOWER;
+                }
+            }
+            else
             {
                 Catch_Low_Status = STEP_CATCH_LOWER;
             }
@@ -101,9 +122,9 @@ void Class_Arm_Control::Arm_Catch_Low_KFS()
     case STEP_CATCH_LOWER:
         {
             // 3508控制z轴降到底部
-            slope_3508.Set_Target(-0.1f); // 预留0.1容错
+            slope_3508.Set_Target(-1.0f); // 预留0.1容错
 
-            if (Math_Abs(motor_3508.Get_Now_Angle()) < 0.5f)
+            if (Math_Abs(motor_3508.Get_Now_Angle() + 1.0f) < 0.5f)
             {
                 Catch_Low_Status = STEP_CATCHING;
             }
@@ -151,13 +172,27 @@ void Class_Arm_Control::Arm_Receive_KFS()
         }
     case STEP_RECEIVEING:
         {
-            slope_x.Set_Target(ARM_RECEIVE_X);
-            slope_y.Set_Target(ARM_RECEIVE_Y);
-
-            // 等待 XYZ 到位
-            if (Math_Abs(ARM_RECEIVE_X - current_x) < 10.0f && Math_Abs(ARM_RECEIVE_Y - current_y) < 10.0f && Math_Abs(ARM_RECEIVE_Z - current_z) < 10.0f)
+            if (Arm_Receive_Positions == ARM_RECEIVE_LEFT)
             {
-                Receive_Status = STEP_RECEIVE_RELEASE;
+                Arm_Work_Directions = ARM_WORK_LEFT;
+                slope_x.Set_Target(ARM_RECEIVE_L_X);
+                slope_y.Set_Target(ARM_RECEIVE_L_Y);
+                // 等待 XYZ 到位
+                if (Math_Abs(ARM_RECEIVE_L_X - current_x) < 10.0f && Math_Abs(ARM_RECEIVE_L_Y - current_y) < 10.0f && Math_Abs(ARM_RECEIVE_Z - current_z) < 10.0f)
+                {
+                    Receive_Status = STEP_RECEIVE_RELEASE;
+                }
+            }
+            else if (Arm_Receive_Positions == ARM_RECEIVE_RIGHT)
+            {
+                Arm_Work_Directions = ARM_WORK_RIGHT;
+                slope_x.Set_Target(ARM_RECEIVE_R_X);
+                slope_y.Set_Target(ARM_RECEIVE_R_Y);
+                // 等待 XYZ 到位
+                if (Math_Abs(ARM_RECEIVE_R_X - current_x) < 10.0f && Math_Abs(ARM_RECEIVE_R_Y - current_y) < 10.0f && Math_Abs(ARM_RECEIVE_Z - current_z) < 10.0f)
+                {
+                    Receive_Status = STEP_RECEIVE_RELEASE;
+                }
             }
             break;
         }
@@ -213,6 +248,27 @@ void Class_Arm_Control::Arm_Watch_KFS()
             slope_dm[3].Set_Target(-DOWN_ANGLE);
             break;
         }
+    }
+}
+
+/* 坐标变换，将视觉发来相对于机械臂末端的相对坐标映射为全平面的绝对坐标 */
+void Class_Arm_Control::Set_Relative_To_Reality()
+{
+    Reality_Pos_z = current_z + Vision_Pos.Vision_Pos_z;
+    if (Arm_Work_Directions == ARM_WORK_LEFT)
+    {
+        Reality_Pos_x = current_camera_x + Vision_Pos.Vision_Pos_y;
+        Reality_Pos_y = current_camera_y - Vision_Pos.Vision_Pos_x;
+    }
+    else if (Arm_Work_Directions == ARM_WORK_FRONT)
+    {
+        Reality_Pos_x = current_camera_x + Vision_Pos.Vision_Pos_x;
+        Reality_Pos_y = current_camera_y + Vision_Pos.Vision_Pos_y;
+    }
+    else if (Arm_Work_Directions == ARM_WORK_RIGHT)
+    {
+        Reality_Pos_x = current_camera_x - Vision_Pos.Vision_Pos_y;
+        Reality_Pos_y = current_camera_y + Vision_Pos.Vision_Pos_x;
     }
 }
 
@@ -279,7 +335,7 @@ void Class_Arm_Control::Init()
 
     // 力矩PID初始化
     torque_PID[0].Init(200.0f, 0.0f, 0.0f, 0.0f, 3.0f, 3.0f, 0.001f, 0.005f);
-    torque_PID[1].Init(80.0f, 0.0f, 0.0f, 0.0f, 3.0f, 3.0f, 0.001f, 0.005f);
+    torque_PID[1].Init(100.0f, 0.0f, 0.0f, 0.0f, 3.0f, 3.0f, 0.001f, 0.005f);
     torque_PID[2].Init(20.0f, 0.0f, 0.0f, 0.0f, 2.0f, 2.0f, 0.001f, 0.005f);
     torque_PID[3].Init(80.0f, 0.0f, 0.0f, 0.0f, 2.0f, 2.0f, 0.001f, 0.005f);
 
@@ -315,17 +371,17 @@ void Class_Arm_Control::Arm_Solve_IK()
     // ------------------------腕点分离-------------------------------
     float wrist_x = target_x;
     float wrist_y = target_y;
-    if (Arm_Work_Directions == ARM_LEFT)
+    if (Arm_Work_Directions == ARM_WORK_LEFT)
     {
         wrist_x = target_x - end_level_length;
         wrist_y = target_y;
     }
-    else if (Arm_Work_Directions == ARM_FRONT)
+    else if (Arm_Work_Directions == ARM_WORK_FRONT)
     {
         wrist_x = target_x;
         wrist_y = target_y - end_level_length;
     }
-    else if (Arm_Work_Directions == ARM_RIGHT)
+    else if (Arm_Work_Directions == ARM_WORK_RIGHT)
     {
         wrist_x = target_x + end_level_length;
         wrist_y = target_y;
@@ -355,20 +411,20 @@ void Class_Arm_Control::Arm_Solve_IK()
     float angle_center_base = atan2f(wrist_y, wrist_x);
 
     // 计算目标输出角度
-    if (Arm_Work_Directions == ARM_LEFT)
+    if (Arm_Work_Directions == ARM_WORK_LEFT)
     {
         target_angle_upper = (angle_upper_center + angle_center_base - 90.0f * DEG_TO_RAD);
         target_angle_fore = -(180.0f * DEG_TO_RAD - angle_upper_fore);
         target_angle_end = -(90.0f * DEG_TO_RAD - angle_fore_center - (90.0f * DEG_TO_RAD - angle_center_base));
     }
-    else if (Arm_Work_Directions == ARM_FRONT)
+    else if (Arm_Work_Directions == ARM_WORK_FRONT)
     {
         target_angle_upper = (angle_upper_center + angle_center_base - 90.0f * DEG_TO_RAD);
         target_angle_fore = -(180.0f * DEG_TO_RAD - angle_upper_fore);
         target_angle_end = 90.0f * DEG_TO_RAD - (90.0f * DEG_TO_RAD - angle_fore_center - (90.0f * DEG_TO_RAD - angle_center_base));
     }
     // 向右和向左对称，符号相反
-    else if (Arm_Work_Directions == ARM_RIGHT)
+    else if (Arm_Work_Directions == ARM_WORK_RIGHT)
     {
         target_angle_upper = -(90.0f * DEG_TO_RAD - (angle_center_base - angle_upper_center));
         target_angle_fore = (180.0f * DEG_TO_RAD - angle_upper_fore);
@@ -428,27 +484,6 @@ void Class_Arm_Control::Arm_Drive_Motors()
         slope_dm[1].Set_Target(motor_dm[1].Get_Now_Angle());
         slope_dm[2].Set_Target(motor_dm[2].Get_Now_Angle());
         slope_dm[3].Set_Target(motor_dm[3].Get_Now_Angle());
-    }
-}
-
-/* 坐标变换，将视觉发来相对于机械臂末端的相对坐标映射为全平面的绝对坐标 */
-void Class_Arm_Control::Set_Relative_To_Reality()
-{
-    Reality_Pos_z = current_z + Vision_Pos.Vision_Pos_z;
-    if (Arm_Work_Directions == ARM_LEFT)
-    {
-        Reality_Pos_x = current_camera_x + Vision_Pos.Vision_Pos_y;
-        Reality_Pos_y = current_camera_y - Vision_Pos.Vision_Pos_x;
-    }
-    else if (Arm_Work_Directions == ARM_FRONT)
-    {
-        Reality_Pos_x = current_camera_x - Vision_Pos.Vision_Pos_x;
-        Reality_Pos_y = current_camera_y + Vision_Pos.Vision_Pos_y;
-    }
-    else if (Arm_Work_Directions == ARM_RIGHT)
-    {
-        Reality_Pos_x = current_camera_x + Vision_Pos.Vision_Pos_y;
-        Reality_Pos_y = current_camera_y - Vision_Pos.Vision_Pos_x;
     }
 }
 

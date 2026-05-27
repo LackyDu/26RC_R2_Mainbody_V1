@@ -31,19 +31,25 @@ extern Vision_Pos_struct Vision_Pos;
 #define UP_ANGLE    45.0f * DEG_TO_RAD       // 末端电机向上最大角度
 #define DOWN_ANGLE    50.0f * DEG_TO_RAD     // 末端电机向下最大角度
 
-/* 机械臂工作坐标位置 */
-#define ARM_READY_X 0.0f
-#define ARM_READY_Y 500.0f
-#define ARM_READY_Z 200.0f
+/* 机械臂准备位置 */
+#define ARM_READY_F_X 0.0f
+#define ARM_READY_F_Y 450.0f
+#define ARM_READY_L_X 400.0f
+#define ARM_READY_L_Y 300.0f
+#define ARM_READY_R_X -400.0f
+#define ARM_READY_R_Y 300.0f
+#define ARM_READY_Z 100.0f
 
 /* 机械臂回收位置 */
-#define ARM_RECEIVE_X 0.0f
-#define ARM_RECEIVE_Y 500.0f
+#define ARM_RECEIVE_L_X 100.0f
+#define ARM_RECEIVE_L_Y 500.0f
+#define ARM_RECEIVE_R_X 100.0f
+#define ARM_RECEIVE_R_Y 500.0f
 #define ARM_RECEIVE_Z 600.0f
 
 /* 路径安全距离限幅 */
 #define SAFE_DSI_TO_360 200.0f
-#define ARM_SAFE_Y 450.0f
+#define ARM_SAFE_Y 600.0f
 
 /* 功能函数定义 */
 // 开气泵
@@ -69,9 +75,16 @@ extern Enum_Up_Mode up_mode;
 /* 模式：机械臂吸取方向定义 */
 enum Enum_Arm_Work_Directions
 {
-    ARM_FRONT,
-    ARM_LEFT,
-    ARM_RIGHT,
+    ARM_WORK_FRONT,
+    ARM_WORK_LEFT,
+    ARM_WORK_RIGHT,
+};
+
+/* 模式：机械臂存放位置定义 */
+enum Enum_Arm_Receive_Positions
+{
+    ARM_RECEIVE_LEFT,
+    ARM_RECEIVE_RIGHT,
 };
 
 extern Enum_Arm_Work_Directions Arm_Work_Directions;
@@ -177,8 +190,6 @@ private:
     float current_angle_fore = 0.0f;
     float current_angle_end = 0.0f;
     float current_angle_up = 0.0f;
-
-
 };
 
 
