@@ -26,6 +26,8 @@ uint8_t flag_slope_en; // 使能开始计算斜坡
 uint8_t flag_vision_receive; // 视觉数据接收完成
 // 视觉接收坐标
 Vision_Pos_struct Vision_Pos;
+// 视觉接受指令
+uint8_t Vision_Cmd;
 //========================================================================
 
 /*
@@ -33,7 +35,7 @@ Vision_Pos_struct Vision_Pos;
  */
 void Class_Arm_Control::Arm_Get_Ready()
 {
-    up_mode = MODE_LOW;
+    up_mode = MODE_NOMAL;
     if (Arm_Work_Directions == ARM_WORK_FRONT)
     {
         slope_x.Set_Target(ARM_READY_F_X);
@@ -272,10 +274,33 @@ void Class_Arm_Control::Set_Relative_To_Reality()
     }
 }
 
-/* 机械臂任务调度中断回调函数 */
+/* 机械臂任务调度中断回调函数（主任务） */
 void Class_Arm_Control::TIM_Task_PeriodElapsedCallback()
 {
+    // 坐标变换
     Set_Relative_To_Reality();
+
+    // 机械臂取KFS取方向控制
+    switch (Vision_Cmd)
+    {
+    case 0x01:
+        {
+            Arm_Work_Directions = ARM_WORK_LEFT;
+            break;
+        }
+    case 0x02:
+        {
+            Arm_Work_Directions = ARM_WORK_FRONT;
+            break;
+        }
+    case 0x03:
+        {
+            Arm_Work_Directions = ARM_WORK_RIGHT;
+            break;
+        }
+    }
+
+    // 工作状态控制
     switch (Arm_Work_Status)
     {
     case ARM_READY:

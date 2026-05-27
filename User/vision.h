@@ -18,6 +18,7 @@ typedef struct
 }Vision_Pos_struct;
 
 extern Vision_Pos_struct Vision_Pos;
+extern uint8_t Vision_Cmd;
 extern uint8_t flag_vision_receive;
 
 void vision_get_data(uint8_t *buffer, uint8_t length);//视觉数据解码函数

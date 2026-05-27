@@ -194,7 +194,7 @@ void Task_Init()
     {
         // 遥控工作状态
         Watch_KFS_Status = (Eunm_Watch_KFS_Status)Vofa_Slider2;
-        Arm_Work_Directions = (Enum_Arm_Work_Directions)Vofa_Slider3;
+        // Arm_Work_Directions = (Enum_Arm_Work_Directions)Vofa_Slider3;
         Arm_Work_Status = (Enum_Arm_Work_Status)Vofa_Slider4;
         //打印电机旋转情况
         tempFloat[0] = Arm_Control.current_x; // 实际位置
@@ -210,8 +210,9 @@ void Task_Init()
         tempFloat[10] = Arm_Control.Reality_Pos_x;
         tempFloat[11] =Arm_Control.Reality_Pos_y;
         tempFloat[12] =Arm_Control.Reality_Pos_z;
+        tempFloat[13] = Vision_Cmd;
 
-        Vofa_Transmit(&huart1, 13);
+        Vofa_Transmit(&huart1, 14);
     }
 }
 
