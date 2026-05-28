@@ -15,25 +15,116 @@ Class_Slope slope_x;
 Class_Slope slope_y;
 // 状态联合体
 Enum_Up_Mode up_mode; // 机械臂末端工作模式
-Eunm_Watch_KFS_Status Watch_KFS_Status; // 机械臂运动看KFS任务状态
 Enum_Catch_Low_Status Catch_Low_Status; // 机械臂吸取下一层KFS任务状态
 Enum_Receive_Status Receive_Status; // 机械臂回收KFS任务状态
-Enum_Arm_Work_Status Arm_Work_Status; // 机械臂工作状态
+Enum_Arm_Zone2_Status Arm_Zone2_Status; // 机械臂二区工作状态
+Enum_Arm_Zone3_Status Arm_Zone3_Status; // 机械臂三区工作状态
 Enum_Arm_Work_Directions Arm_Work_Directions; // 机械臂吸取方向
 Enum_Arm_Receive_Positions Arm_Receive_Positions = ARM_RECEIVE_LEFT; // 机械臂存放位置
+Enum_Arm_Put_Status Arm_Put_Status;
 // 标志位
 uint8_t flag_slope_en; // 使能开始计算斜坡
 uint8_t flag_vision_receive; // 视觉数据接收完成
+uint8_t flag_KFS_exist[3] = {0, 1, 1}; // 对应位置是否有KFS（[0]左侧[1]吸盘[2]右侧）
 // 视觉接收坐标
 Vision_Pos_struct Vision_Pos;
 // 视觉接受指令
 uint8_t Vision_Cmd;
 //========================================================================
 
+/* 机械臂中断回调函数（主状态机） */
+void Class_Arm_Control::TIM_Task_PeriodElapsedCallback()
+{
+    // 二区任务
+    Task_Zone2();
+
+    // 三区任务
+    // Task_Zone3();
+}
+
 /*
- * 机械臂置于准备位置任务
+ * 二级状态机：机械臂二区取KFS
  */
-void Class_Arm_Control::Arm_Get_Ready()
+void Class_Arm_Control::Task_Zone2()
+{
+    // 坐标变换
+    Set_Relative_To_Reality();
+
+    // 视觉控制取KFS取方向
+    switch (Vision_Cmd)
+    {
+    case 0x01:
+        {
+            Arm_Work_Directions = ARM_WORK_LEFT;
+            break;
+        }
+    case 0x02:
+        {
+            Arm_Work_Directions = ARM_WORK_FRONT;
+            break;
+        }
+    case 0x03:
+        {
+            Arm_Work_Directions = ARM_WORK_RIGHT;
+            break;
+        }
+    }
+
+    // 工作状态控制
+    switch (Arm_Zone2_Status)
+    {
+    case ARM_ZONE2_READY:
+        {
+            Arm_Catch_Ready();
+            break;
+        }
+    case ARM_ZONE2_CATCH:
+        {
+            if (Reality_Pos_z < 0.0f)
+            {
+                Arm_Catch_Low_KFS();
+            }
+            else
+            {
+                Arm_Catch_Nomal_KFS();
+            }
+            break;
+        }
+    case ARM_ZONE2_RECEIVE:
+        {
+            Arm_Receive_KFS();
+            break;
+        }
+    }
+}
+
+/*
+ * 二级状态机：机械臂三区存KFS
+ */
+void Class_Arm_Control::Task_Zone3()
+{
+    // 正向工作
+    Arm_Work_Directions = ARM_WORK_FRONT;
+
+    switch (Arm_Zone3_Status)
+    {
+    case ARM_ZONE3_READY:
+        {
+            Arm_Put_Ready();
+            break;
+        }
+    case ARM_ZONE3_PUT:
+        {
+            Arm_Put_KFS();
+            break;
+        }
+    }
+}
+
+/*
+ * 三级状态机：机械臂置于准备位置
+ */
+void Class_Arm_Control::Arm_Catch_Ready()
 {
     up_mode = MODE_NOMAL;
     if (Arm_Work_Directions == ARM_WORK_FRONT)
@@ -60,7 +151,7 @@ void Class_Arm_Control::Arm_Get_Ready()
 }
 
 /*
- * 机械臂吸取上一层（常规）KFS任务
+ * 三级状态机：机械臂吸取上一层（常规）KFS
  */
 void Class_Arm_Control::Arm_Catch_Nomal_KFS()
 {
@@ -93,12 +184,12 @@ void Class_Arm_Control::Arm_Catch_Nomal_KFS()
 }
 
 /*
- * 机械臂吸取下一层KFS任务
+ * 三级状态机：机械臂吸取下一层KFS
  */
 void Class_Arm_Control::Arm_Catch_Low_KFS()
 {
     // 选择末端模式
-    up_mode = MODE_NOMAL;
+    up_mode = MODE_LOW;
 
     // 状态机
     switch (Catch_Low_Status)
@@ -124,9 +215,9 @@ void Class_Arm_Control::Arm_Catch_Low_KFS()
     case STEP_CATCH_LOWER:
         {
             // 3508控制z轴降到底部
-            slope_3508.Set_Target(-1.0f); // 预留0.1容错
+            slope_3508.Set_Target(-0.1f); // 预留0.1容错
 
-            if (Math_Abs(motor_3508.Get_Now_Angle() + 1.0f) < 0.5f)
+            if (Math_Abs(motor_3508.Get_Now_Angle() + 0.1f) < 0.5f)
             {
                 Catch_Low_Status = STEP_CATCHING;
             }
@@ -144,11 +235,15 @@ void Class_Arm_Control::Arm_Catch_Low_KFS()
             }
             break;
         }
+    case STEP_CATCH_OVER:
+        {
+            break;
+        }
     }
 }
 
 /*
- * 机械臂回收KFS任务
+ * 三级状态机：机械臂回收KFS
  */
 void Class_Arm_Control::Arm_Receive_KFS()
 {
@@ -199,61 +294,137 @@ void Class_Arm_Control::Arm_Receive_KFS()
             break;
         }
     case STEP_RECEIVE_RELEASE:
-        // 松开吸盘，气瓶吹气
-        Pump_Release_KFS;
-        Blow_Enable;
-
-        // 记录时间戳
-        blow_start_tick = HAL_GetTick();
-
-        Receive_Status = STEP_RECEIVE_BLOWING;
-        break;
-
-    case STEP_RECEIVE_BLOWING:
-        // 到 300ms 关气
-        if (HAL_GetTick() - blow_start_tick >= 200)
         {
-            Blow_Disable;
+            // 松开吸盘，气瓶吹气
+            Pump_Release_KFS;
+            Blow_Enable;
+
+            // 记录时间戳
+            blow_start_tick = HAL_GetTick();
+
+            Receive_Status = STEP_RECEIVE_BLOWING;
+            break;
         }
-        break;
+    case STEP_RECEIVE_BLOWING:
+        {
+            // 到 200ms 关气
+            if (HAL_GetTick() - blow_start_tick >= 200)
+            {
+                Receive_Status = STEP_RECEIVE_OVER;
+                Blow_Disable;
+            }
+            break;
+        }
+    case STEP_RECEIVE_OVER:
+        {
+            break;
+        }
     }
 }
 
 /*
- * 机械臂转动看全局任务
+ * 三级状态机：机械臂置于准备位置
  */
-void Class_Arm_Control::Arm_Watch_KFS()
+void Class_Arm_Control::Arm_Put_Ready()
 {
-    switch (Watch_KFS_Status)
+    // 选择末端模式
+    up_mode = MODE_NOMAL;
+
+    slope_x.Set_Target(ARM_READY_F_X);
+    slope_y.Set_Target(ARM_READY_F_Y);
+    slope_3508.Set_Target(-(ARM_RECEIVE_Z - end_level_height) / PULLEY_R / 2.0f);
+    Pump_Suck_KFS;
+
+    // KFS状态机回到初始状态
+    Arm_Put_Status = STEP_PUT_RISING;
+}
+
+/*
+ * 三级状态机：机械臂放置KFS
+ */
+void Class_Arm_Control::Arm_Put_KFS()
+{
+    // 吹气时间戳
+    static uint32_t blow_start_tick = 0;
+
+    switch (Arm_Put_Status)
     {
-    case STEP_WATCH_LEFT:
+    case STEP_PUT_RISING:
         {
-            slope_dm[0].Set_Target(75.0f * DEG_TO_RAD);
-            slope_dm[1].Set_Target(-140.0f * DEG_TO_RAD);
-            slope_dm[2].Set_Target(35.0f * DEG_TO_RAD);
-            slope_dm[3].Set_Target(-DOWN_ANGLE);
+            // 3508抬升
+            float target_3508_angle = -(ARM_PUT_SECOND_Z - end_level_height) / PULLEY_R / 2.0f;
+            Math_Constrain(&target_3508_angle, -32.0f, 0.0f);
+            slope_3508.Set_Target(target_3508_angle);
+
+            if (Math_Abs(ARM_PUT_SECOND_Z - current_z) < 10.0f)
+            {
+                Arm_Put_Status = STEP_PUT_PUSH;
+            }
             break;
         }
-    case STEP_WATCH_FRONT:
+    case STEP_PUT_PUSH:
         {
-            slope_dm[0].Set_Target(75.0f * DEG_TO_RAD);
-            slope_dm[1].Set_Target(-140.0f * DEG_TO_RAD);
-            slope_dm[2].Set_Target(65.0f * DEG_TO_RAD);
-            slope_dm[3].Set_Target(-DOWN_ANGLE);
+            slope_x.Set_Target(ARM_PUT_SECOND_X);
+            slope_y.Set_Target(ARM_PUT_SECOND_Y);
+            if (Math_Abs(ARM_PUT_SECOND_X - current_x) < 10.0f && Math_Abs(ARM_PUT_SECOND_Y - current_y) < 10.0f)
+            {
+                Arm_Put_Status = STEP_PUT_RELEASE;
+            }
             break;
         }
-    case STEP_WATCH_RIGHT:
+    case STEP_PUT_RELEASE:
         {
-            slope_dm[0].Set_Target(75.0f * DEG_TO_RAD);
-            slope_dm[1].Set_Target(-140.0f * DEG_TO_RAD);
-            slope_dm[2].Set_Target(95.0f * DEG_TO_RAD);
-            slope_dm[3].Set_Target(-DOWN_ANGLE);
+            // 松开吸盘，气瓶吹气
+            Pump_Release_KFS;
+            Blow_Enable;
+
+            // 记录时间戳
+            blow_start_tick = HAL_GetTick();
+
+            Arm_Put_Status = STEP_PUT_BLOWING;
+            break;
+        }
+    case STEP_PUT_BLOWING:
+        {
+            // 到 200ms 关气
+            if (HAL_GetTick() - blow_start_tick >= 200)
+            {
+                Blow_Disable;
+                Arm_Put_Status = STEP_PUT_PULL;
+            }
+            break;
+        }
+    case STEP_PUT_PULL:
+        {
+            slope_x.Set_Target(ARM_READY_F_X);
+            slope_y.Set_Target(ARM_READY_F_Y);
+
+            if (Math_Abs(ARM_READY_F_X - current_x) < 10.0f && Math_Abs(ARM_READY_F_Y - current_y) < 10.0f)
+            {
+                Arm_Put_Status = STEP_PULL_DOWN;
+            }
+            break;
+        }
+    case STEP_PULL_DOWN:
+        {
+            slope_3508.Set_Target(-(ARM_RECEIVE_Z - end_level_height) / PULLEY_R / 2.0f);
+            if (Math_Abs(ARM_RECEIVE_Z - current_z) < 10.0f)
+            {
+                Arm_Put_Status = STEP_PUT_OVER;
+            }
+            break;
+        }
+    case STEP_PUT_OVER:
+        {
             break;
         }
     }
 }
 
-/* 坐标变换，将视觉发来相对于机械臂末端的相对坐标映射为全平面的绝对坐标 */
+
+/*
+ * 坐标变换，将视觉发来相对于机械臂末端的相对坐标映射为全平面的绝对坐标
+ */
 void Class_Arm_Control::Set_Relative_To_Reality()
 {
     Reality_Pos_z = current_z + Vision_Pos.Vision_Pos_z;
@@ -274,78 +445,19 @@ void Class_Arm_Control::Set_Relative_To_Reality()
     }
 }
 
-/* 机械臂任务调度中断回调函数（主任务） */
-void Class_Arm_Control::TIM_Task_PeriodElapsedCallback()
-{
-    // 坐标变换
-    Set_Relative_To_Reality();
-
-    // 机械臂取KFS取方向控制
-    switch (Vision_Cmd)
-    {
-    case 0x01:
-        {
-            Arm_Work_Directions = ARM_WORK_LEFT;
-            break;
-        }
-    case 0x02:
-        {
-            Arm_Work_Directions = ARM_WORK_FRONT;
-            break;
-        }
-    case 0x03:
-        {
-            Arm_Work_Directions = ARM_WORK_RIGHT;
-            break;
-        }
-    }
-
-    // 工作状态控制
-    switch (Arm_Work_Status)
-    {
-    case ARM_READY:
-        {
-            Arm_Get_Ready();
-            break;
-        }
-    case ARM_CATCH:
-        {
-            if (Reality_Pos_z < 0.0f)
-            {
-                Arm_Catch_Low_KFS();
-            }
-            else
-            {
-                Arm_Catch_Nomal_KFS();
-            }
-            break;
-        }
-    case ARM_RECEIVE:
-        {
-            Arm_Receive_KFS();
-            break;
-        }
-    case ARM_WATCH_KFS:
-        {
-            Arm_Watch_KFS();
-            break;
-        }
-    }
-}
-
 //========================================================================
 //===========================以下是机械臂解算相关=============================
 //========================================================================
 void Class_Arm_Control::Init()
 {
     // 竖直大疆初始化
-    motor_3508.Init(&hfdcan1, Motor_DJI_ID_0x202, Motor_DJI_Control_Method_ANGLE);
+    motor_3508.Init(&hfdcan1, Motor_DJI_ID_0x203, Motor_DJI_Control_Method_ANGLE);
     motor_3508.PID_Omega.Init(4.5f, 0.0006f, 0.0f, 0.0f, 10.0f * PI, 16.0f * PI, 0.001f, 0.005f);
     motor_3508.PID_Angle.Init(10.0f, 0.5f, 0.0f, 0.0f, 5.0f * PI, 5.0f * PI, 0.001f, 0.001f);
 
     // 水平机械臂达妙初始化
     motor_dm[0].Init(&hfdcan2, 0x10, 0x00, Motor_DM_Control_Method_NORMAL_MIT, 12.5f, 30.0f, 20.0f, 10.261194f);
-    motor_dm[1].Init(&hfdcan2, 0x11, 0x01, Motor_DM_Control_Method_NORMAL_MIT, 12.5f, 30.0f, 10.0f, 10.261194f);
+    motor_dm[1].Init(&hfdcan2, 0x11, 0x01, Motor_DM_Control_Method_NORMAL_MIT, 12.5f, 30.0f, 20.0f, 10.261194f);
     motor_dm[2].Init(&hfdcan2, 0x12, 0x02, Motor_DM_Control_Method_NORMAL_MIT, 12.5f, 30.0f, 10.0f, 10.261194f);
     motor_dm[3].Init(&hfdcan2, 0x13, 0x03, Motor_DM_Control_Method_NORMAL_MIT, 12.5f, 30.0f, 10.0f, 10.261194f);
 
@@ -493,7 +605,7 @@ void Class_Arm_Control::Arm_Drive_Motors()
     Math_Constrain(&target_angle_upper, -60.0f * DEG_TO_RAD, 85.0f * DEG_TO_RAD);
     Math_Constrain(&target_angle_fore, -140.0f * DEG_TO_RAD, 140.0f * DEG_TO_RAD);
     Math_Constrain(&target_angle_end, -120.0f * DEG_TO_RAD, 120.0f * DEG_TO_RAD);
-    Math_Constrain(&target_angle_up, -51.0f * DEG_TO_RAD, 57.0f * DEG_TO_RAD);
+    Math_Constrain(&target_angle_up, -65.0f * DEG_TO_RAD, 40.0f * DEG_TO_RAD);
 
     //设置电机目标值
     if (flag_slope_en)
@@ -523,11 +635,8 @@ void Class_Arm_Control::TIM_5ms_PeriodElapsedCallback()
     // 电机输出目标角度逆解算
     target_x = slope_x.Get_Out();
     target_y = slope_y.Get_Out();
-    if (Arm_Work_Status != ARM_WATCH_KFS)
-    {
-        Arm_Solve_IK();
-        Arm_Drive_Motors();
-    }
+    Arm_Solve_IK();
+    Arm_Drive_Motors();
 
     // 电机输出斜坡计算
     slope_3508.Set_Now_Real(motor_3508.Get_Now_Angle());

@@ -55,7 +55,7 @@ void Device_CAN1_Callback(Struct_FDCAN_Rx_Buffer* CAN_RxMessage)
 {
     switch (CAN_RxMessage->Header.Identifier)
     {
-    case(0x202):
+    case(0x203):
         {
             motor_3508.FDCAN_RxCpltCallback(CAN_RxMessage->Data);
             break;
@@ -192,10 +192,9 @@ void Task_Init()
 
     while (1)
     {
-        // 遥控工作状态
-        Watch_KFS_Status = (Eunm_Watch_KFS_Status)Vofa_Slider2;
-        // Arm_Work_Directions = (Enum_Arm_Work_Directions)Vofa_Slider3;
-        Arm_Work_Status = (Enum_Arm_Work_Status)Vofa_Slider4;
+        Arm_Work_Directions = (Enum_Arm_Work_Directions)Vofa_Slider3;
+        //Arm_Zone3_Status = (Enum_Arm_Zone3_Status)Vofa_Slider3;
+        Arm_Zone2_Status = (Enum_Arm_Zone2_Status)Vofa_Slider4;
         //打印电机旋转情况
         tempFloat[0] = Arm_Control.current_x; // 实际位置
         tempFloat[1] = Arm_Control.current_y;

@@ -28,28 +28,33 @@ extern Vision_Pos_struct Vision_Pos;
 #define PULLEY_R   14.32f                   // 3508同步带轮半径
 
 /* 机械臂末端角度 */
-#define UP_ANGLE    45.0f * DEG_TO_RAD       // 末端电机向上最大角度
-#define DOWN_ANGLE    50.0f * DEG_TO_RAD     // 末端电机向下最大角度
+#define UP_ANGLE    40.0f * DEG_TO_RAD       // 末端电机向上最大角度
+#define DOWN_ANGLE    60.0f * DEG_TO_RAD     // 末端电机向下最大角度
 
 /* 机械臂准备位置 */
 #define ARM_READY_F_X 0.0f
 #define ARM_READY_F_Y 450.0f
-#define ARM_READY_L_X 400.0f
-#define ARM_READY_L_Y 300.0f
-#define ARM_READY_R_X -400.0f
-#define ARM_READY_R_Y 300.0f
+#define ARM_READY_L_X 650.0f
+#define ARM_READY_L_Y 0.0f
+#define ARM_READY_R_X -650.0f
+#define ARM_READY_R_Y 0.0f
 #define ARM_READY_Z 100.0f
 
-/* 机械臂回收位置 */
+/* 机械臂存放位置 */
 #define ARM_RECEIVE_L_X 100.0f
 #define ARM_RECEIVE_L_Y 500.0f
-#define ARM_RECEIVE_R_X 100.0f
+#define ARM_RECEIVE_R_X -100.0f
 #define ARM_RECEIVE_R_Y 500.0f
 #define ARM_RECEIVE_Z 600.0f
 
 /* 路径安全距离限幅 */
 #define SAFE_DSI_TO_360 200.0f
 #define ARM_SAFE_Y 600.0f
+
+/* 三区放置位置 */
+#define ARM_PUT_SECOND_Z 1000.0f
+#define ARM_PUT_SECOND_Y 750.0f
+#define ARM_PUT_SECOND_X 0.0f
 
 /* 功能函数定义 */
 // 开气泵
@@ -80,6 +85,8 @@ enum Enum_Arm_Work_Directions
     ARM_WORK_RIGHT,
 };
 
+extern Enum_Arm_Work_Directions Arm_Work_Directions;
+
 /* 模式：机械臂存放位置定义 */
 enum Enum_Arm_Receive_Positions
 {
@@ -87,44 +94,54 @@ enum Enum_Arm_Receive_Positions
     ARM_RECEIVE_RIGHT,
 };
 
-extern Enum_Arm_Work_Directions Arm_Work_Directions;
-
-/* 主状态：机械臂工作状态定义 */
-enum Enum_Arm_Work_Status
+/* 二级子状态：机械臂二区工作状态定义 */
+enum Enum_Arm_Zone2_Status
 {
-    ARM_READY,
-    ARM_CATCH,
-    ARM_RECEIVE,
-    ARM_WATCH_KFS,
+    ARM_ZONE2_READY,
+    ARM_ZONE2_CATCH,
+    ARM_ZONE2_RECEIVE,
 };
 
-extern Enum_Arm_Work_Status Arm_Work_Status;
+extern Enum_Arm_Zone2_Status Arm_Zone2_Status;
 
-/* 一级子状态：摄像头看全局状态定义 */
-enum Eunm_Watch_KFS_Status
+/* 二级子状态：机械臂三区工作状态定义 */
+enum Enum_Arm_Zone3_Status
 {
-    STEP_WATCH_LEFT,
-    STEP_WATCH_FRONT,
-    STEP_WATCH_RIGHT,
+    ARM_ZONE3_READY,
+    ARM_ZONE3_PUT,
 };
 
-extern Eunm_Watch_KFS_Status Watch_KFS_Status;
+extern Enum_Arm_Zone3_Status Arm_Zone3_Status;
 
-/* 一级子状态：吸取低一层KFS任务定义 */
+/* 三级子状态:放置KFS */
+enum Enum_Arm_Put_Status
+{
+    STEP_PUT_RISING,
+    STEP_PUT_PUSH,
+    STEP_PUT_RELEASE,
+    STEP_PUT_BLOWING,
+    STEP_PUT_PULL,
+    STEP_PULL_DOWN,
+    STEP_PUT_OVER,
+};
+
+/* 三级子状态：吸取低一层KFS任务定义 */
 enum Enum_Catch_Low_Status
 {
     STEP_CATCH_EXTEND = 0, // 伸出X轴
     STEP_CATCH_LOWER, // 降下Z轴
     STEP_CATCHING, // 视觉微调与吸取
+    STEP_CATCH_OVER, // 任务完成
 };
 
-/* 一级子状态：回收KFS任务定义 */
+/* 三级子状态：存KFS任务定义 */
 enum Enum_Receive_Status
 {
     STEP_RECEIVE_LIFT = 0, // Z轴单独升高
     STEP_RECEIVEING, // XY轴收回
     STEP_RECEIVE_RELEASE, // 松开吸盘，开启吹气
     STEP_RECEIVE_BLOWING, // 吹气计时中
+    STEP_RECEIVE_OVER, // 任务完成
 };
 
 class Class_Arm_Control
@@ -161,13 +178,21 @@ public:
     // 定时器回调函数
     void TIM_5ms_PeriodElapsedCallback();
     void TIM_1ms_PeriodElapsedCallback();
+    // 主状态机
     void TIM_Task_PeriodElapsedCallback();
-    // 应用层
-    void Arm_Watch_KFS();
+    // 二级状态机
+    void Task_Zone2();
+    void Task_Zone3();
+    // 三级状态机
+    //------------------二区取KFS----------------------
     void Arm_Catch_Nomal_KFS();
     void Arm_Catch_Low_KFS();
-    void Arm_Get_Ready();
+    void Arm_Catch_Ready();
     void Arm_Receive_KFS();
+    //------------------三区存KFS----------------------
+    void Arm_Put_Ready();
+    void Arm_Put_KFS();
+    //------------------------------------------------
 
     inline float Get_Now_Position_x();
     inline float Get_Now_Position_y();
