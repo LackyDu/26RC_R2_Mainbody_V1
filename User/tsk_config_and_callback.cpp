@@ -192,9 +192,10 @@ void Task_Init()
 
     while (1)
     {
-        Arm_Work_Directions = (Enum_Arm_Work_Directions)Vofa_Slider3;
         //Arm_Zone3_Status = (Enum_Arm_Zone3_Status)Vofa_Slider3;
-        Arm_Zone2_Status = (Enum_Arm_Zone2_Status)Vofa_Slider4;
+        //Next_Target_z = (Enum_Next_Target_z)Vofa_Slider3;
+        //flag_catch_begin = VofaData[8];
+        //Arm_Zone2_Status = (Enum_Arm_Zone2_Status)Vofa_Slider4;
         //打印电机旋转情况
         tempFloat[0] = Arm_Control.current_x; // 实际位置
         tempFloat[1] = Arm_Control.current_y;
@@ -209,9 +210,11 @@ void Task_Init()
         tempFloat[10] = Arm_Control.Reality_Pos_x;
         tempFloat[11] =Arm_Control.Reality_Pos_y;
         tempFloat[12] =Arm_Control.Reality_Pos_z;
-        tempFloat[13] = Vision_Cmd;
+        tempFloat[13] = Next_Target_z;
+        tempFloat[14] = flag_view;;
 
-        Vofa_Transmit(&huart1, 14);
+
+        Vofa_Transmit(&huart1, 15);
     }
 }
 

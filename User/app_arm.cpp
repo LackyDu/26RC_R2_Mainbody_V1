@@ -14,22 +14,24 @@ Class_PID torque_PID[4];
 Class_Slope slope_x;
 Class_Slope slope_y;
 // 状态联合体
-Enum_Up_Mode up_mode; // 机械臂末端工作模式
-Enum_Catch_Low_Status Catch_Low_Status; // 机械臂吸取下一层KFS任务状态
-Enum_Receive_Status Receive_Status; // 机械臂回收KFS任务状态
+Enum_Up_Mode up_mode; // 末端工作模式
 Enum_Arm_Zone2_Status Arm_Zone2_Status; // 机械臂二区工作状态
 Enum_Arm_Zone3_Status Arm_Zone3_Status; // 机械臂三区工作状态
-Enum_Arm_Work_Directions Arm_Work_Directions; // 机械臂吸取方向
-Enum_Arm_Receive_Positions Arm_Receive_Positions = ARM_RECEIVE_LEFT; // 机械臂存放位置
-Enum_Arm_Put_Status Arm_Put_Status;
+Enum_Catch_Low_Status Catch_Low_Status; // 吸取下一层KFS任务状态
+Enum_Catch_Nomal_Status Catch_Nomal_Status; // 吸取正常KFS任务状态
+Enum_Receive_Status Receive_Status; // 回收KFS任务状态
+Enum_Arm_Put_Status Arm_Put_Status; // 放置KFS任务状态
 // 标志位
 uint8_t flag_slope_en; // 使能开始计算斜坡
-uint8_t flag_vision_receive; // 视觉数据接收完成
-uint8_t flag_KFS_exist[3] = {0, 1, 1}; // 对应位置是否有KFS（[0]左侧[1]吸盘[2]右侧）
+uint8_t flag_vision_receive; // 视觉接收完成
+uint8_t flag_catch_begin; // 机械臂开始吸取KFS
+uint8_t flag_catch_ready_over; // 机械臂准备位置完成
+uint8_t flag_receive_over;
+uint8_t flag_view;
 // 视觉接收坐标
 Vision_Pos_struct Vision_Pos;
-// 视觉接受指令
-uint8_t Vision_Cmd;
+// 视觉坐标高度
+Enum_Next_Target_z Next_Target_z;
 //========================================================================
 
 /* 机械臂中断回调函数（主状态机） */
@@ -50,37 +52,21 @@ void Class_Arm_Control::Task_Zone2()
     // 坐标变换
     Set_Relative_To_Reality();
 
-    // 视觉控制取KFS取方向
-    switch (Vision_Cmd)
-    {
-    case 0x01:
-        {
-            Arm_Work_Directions = ARM_WORK_LEFT;
-            break;
-        }
-    case 0x02:
-        {
-            Arm_Work_Directions = ARM_WORK_FRONT;
-            break;
-        }
-    case 0x03:
-        {
-            Arm_Work_Directions = ARM_WORK_RIGHT;
-            break;
-        }
-    }
-
     // 工作状态控制
     switch (Arm_Zone2_Status)
     {
     case ARM_ZONE2_READY:
         {
             Arm_Catch_Ready();
+            if (flag_catch_begin && flag_catch_ready_over)
+            {
+                Arm_Zone2_Status = ARM_ZONE2_CATCH;
+            }
             break;
         }
     case ARM_ZONE2_CATCH:
         {
-            if (Reality_Pos_z < 0.0f)
+            if (Next_Target_z == HEIGHT_NEG200)
             {
                 Arm_Catch_Low_KFS();
             }
@@ -88,11 +74,20 @@ void Class_Arm_Control::Task_Zone2()
             {
                 Arm_Catch_Nomal_KFS();
             }
+
+            if (Is_Sucked)
+            {
+                Arm_Zone2_Status = ARM_ZONE2_RECEIVE;
+            }
             break;
         }
     case ARM_ZONE2_RECEIVE:
         {
             Arm_Receive_KFS();
+            if (flag_receive_over == 1)
+            {
+                Arm_Zone2_Status = ARM_ZONE2_READY;
+            }
             break;
         }
     }
@@ -103,9 +98,6 @@ void Class_Arm_Control::Task_Zone2()
  */
 void Class_Arm_Control::Task_Zone3()
 {
-    // 正向工作
-    Arm_Work_Directions = ARM_WORK_FRONT;
-
     switch (Arm_Zone3_Status)
     {
     case ARM_ZONE3_READY:
@@ -126,27 +118,47 @@ void Class_Arm_Control::Task_Zone3()
  */
 void Class_Arm_Control::Arm_Catch_Ready()
 {
-    up_mode = MODE_NOMAL;
-    if (Arm_Work_Directions == ARM_WORK_FRONT)
+    float target_ready_z;
+    if (Next_Target_z == HEIGHT_NEG200)
     {
-        slope_x.Set_Target(ARM_READY_F_X);
-        slope_y.Set_Target(ARM_READY_F_Y);
+        up_mode = MODE_LOW;
+        target_ready_z = ARM_READY_NEG200_Z;
     }
-    if (Arm_Work_Directions == ARM_WORK_LEFT)
+    else if (Next_Target_z == HEIGHT_0)
     {
-        slope_x.Set_Target(ARM_READY_L_X);
-        slope_y.Set_Target(ARM_READY_L_Y);
+        up_mode = MODE_NOMAL;
+        target_ready_z = ARM_READY_0_Z;
     }
-    if (Arm_Work_Directions == ARM_WORK_RIGHT)
+    else if (Next_Target_z == HEIGHT_200)
     {
-        slope_x.Set_Target(ARM_READY_R_X);
-        slope_y.Set_Target(ARM_READY_R_Y);
+        up_mode = MODE_NOMAL;
+        target_ready_z = ARM_READY_200_Z;
     }
-    slope_3508.Set_Target(-(ARM_READY_Z - end_level_height) / PULLEY_R / 2.0f);
+    else if (Next_Target_z == HEIGHT_400)
+    {
+        up_mode = MODE_NOMAL;
+        target_ready_z = ARM_READY_400_Z;
+    }
+
+    // 开始运动
+    slope_3508.Set_Target(-(target_ready_z - end_level_height) / PULLEY_R / 2.0f);
+    slope_x.Set_Target(ARM_READY_X);
+    slope_y.Set_Target(ARM_READY_Y);
     Pump_Release_KFS;
 
-    // KFS状态机回到初始状态
-    Catch_Low_Status = STEP_CATCH_EXTEND;
+    // 等待到位
+    if (Math_Abs(current_z - target_ready_z) < 10.0f && Math_Abs(current_x - ARM_READY_X) < 10.0f && Math_Abs(current_y - ARM_READY_Y) < 10.0f)
+    {
+        flag_catch_ready_over = 1;
+    }
+    else
+    {
+        flag_catch_ready_over = 0;
+    }
+
+    // 复位状态机
+    Catch_Nomal_Status = STEP_NOMAL_CATCH_READY;
+    Catch_Low_Status = STEP_LOW_CATCH_EXTEND;
     Receive_Status = STEP_RECEIVE_LIFT;
 }
 
@@ -155,30 +167,65 @@ void Class_Arm_Control::Arm_Catch_Ready()
  */
 void Class_Arm_Control::Arm_Catch_Nomal_KFS()
 {
-    if (flag_vision_receive)
+    static uint8_t View_Counter = 0;
+    static uint32_t View_start_tick = 0;
+    static float View_Target_x, View_Target_y;
+
+    switch (Catch_Nomal_Status)
     {
-        flag_vision_receive = 0;
-
-        // 选择末端模式
-        up_mode = MODE_NOMAL;
-
-        // 3508控制z轴逻辑
-        delta_z = Vision_Pos.Vision_Pos_z - end_level_height; // 目标高度差
-        float delta_angle = delta_z / PULLEY_R / 2.0f; // 高度转换为角度
-        delta_angle = -delta_angle; // 负转向上
-        float target_3508_angle = motor_3508.Get_Now_Angle() + delta_angle; // 增量累加到绝对角度上
-        Math_Constrain(&target_3508_angle, -32.0f, 0.0f);
-        if (Math_Abs(target_3508_angle - slope_3508.Get_Target()) > 0.2f)
+    case STEP_NOMAL_CATCH_READY:
         {
-            slope_3508.Set_Target(target_3508_angle);
+            View_start_tick = HAL_GetTick();
+            Catch_Nomal_Status = STEP_NOMAL_CATCH_AIM;
+            break;
         }
-
-        // 达妙控制xy轴逻辑
-        if (Math_Abs(delta_z) < 10.0f)
+    case STEP_NOMAL_CATCH_AIM:
         {
-            slope_x.Set_Target(Reality_Pos_x);
-            slope_y.Set_Target(Reality_Pos_y);
+            // 清空缓存数据
+            if (View_Counter == 0)
+            {
+                View_Target_x = 0.0f;
+                View_Target_y = 0.0f;
+            }
+            // 收到数据累加求平均
+            if (flag_vision_receive)
+            {
+                flag_vision_receive = 0;
+
+                View_Target_x += Reality_Pos_x;
+                View_Target_y += Reality_Pos_y;
+                View_Counter++;
+
+                if (View_Counter >= 20)
+                {
+                    View_Counter = 0;
+                    View_Target_x /= 20.0f;
+                    View_Target_y /= 20.0f;
+
+                    Catch_Nomal_Status = STEP_NOMAL_CATCHING;
+                }
+            }
+
+            if (HAL_GetTick() - View_start_tick > 5000)
+            {
+                View_Counter = 0;
+                Catch_Nomal_Status = STEP_NOMAL_BLIND_CATCHING;
+            }
+            break;
+        }
+    case STEP_NOMAL_CATCHING:
+        {
+            slope_x.Set_Target(View_Target_x);
+            slope_y.Set_Target(View_Target_y);
             Pump_Suck_KFS;
+            break;
+        }
+    case STEP_NOMAL_BLIND_CATCHING:
+        {
+            slope_x.Set_Target(ARM_BLIND_X);
+            slope_y.Set_Target(ARM_BLIND_Y);
+            Pump_Suck_KFS;
+            break;
         }
     }
 }
@@ -188,55 +235,85 @@ void Class_Arm_Control::Arm_Catch_Nomal_KFS()
  */
 void Class_Arm_Control::Arm_Catch_Low_KFS()
 {
-    // 选择末端模式
-    up_mode = MODE_LOW;
+    static uint8_t View_Counter = 0;
+    static uint32_t View_start_tick = 0;
+    static float View_Target_x, View_Target_y;
 
     // 状态机
     switch (Catch_Low_Status)
     {
-    case STEP_CATCH_EXTEND:
+    case STEP_LOW_CATCH_EXTEND:
         {
-            if (Arm_Work_Directions == ARM_WORK_FRONT)
-            {
-                // 末端置于y轴的安全位置
-                slope_y.Set_Target(ARM_SAFE_Y);
+            // 末端置于x轴的安全位置
+            slope_x.Set_Target(ARM_SAFE_X);
 
-                if (Math_Abs(current_y - ARM_SAFE_Y) < 10.0f)
-                {
-                    Catch_Low_Status = STEP_CATCH_LOWER;
-                }
-            }
-            else
+            if (Math_Abs(current_x - ARM_SAFE_X) < 10.0f)
             {
-                Catch_Low_Status = STEP_CATCH_LOWER;
+                Catch_Low_Status = STEP_LOW_CATCH_LOWER;
             }
             break;
         }
-    case STEP_CATCH_LOWER:
+    case STEP_LOW_CATCH_LOWER:
         {
             // 3508控制z轴降到底部
-            slope_3508.Set_Target(-0.1f); // 预留0.1容错
+            slope_3508.Set_Target(-2.0f); // 预留0.1容错
 
-            if (Math_Abs(motor_3508.Get_Now_Angle() + 0.1f) < 0.5f)
+            if (Math_Abs(motor_3508.Get_Now_Angle() + 2.0f) < 0.5f)
             {
-                Catch_Low_Status = STEP_CATCHING;
+                Catch_Low_Status = STEP_LOW_CATCH_AIM;
+                View_start_tick = HAL_GetTick();
             }
             break;
         }
-    case STEP_CATCHING:
+    case STEP_LOW_CATCH_AIM:
         {
-            // 达妙控制xy轴微调并吸取
+            // 清空缓存数据
+            if (View_Counter == 0)
+            {
+                View_Target_x = 0.0f;
+                View_Target_y = 0.0f;
+            }
+            // 收到数据累加求平均
             if (flag_vision_receive)
             {
                 flag_vision_receive = 0;
-                slope_x.Set_Target(Reality_Pos_x);
-                slope_y.Set_Target(Reality_Pos_y);
-                Pump_Suck_KFS;
+
+                View_Target_x += Reality_Pos_x;
+                View_Target_y += Reality_Pos_y;
+                View_Counter++;
+
+                if (View_Counter >= 20)
+                {
+                    View_Counter = 0;
+                    View_Target_x /= 20.0f;
+                    View_Target_y /= 20.0f;
+                    flag_view = 1;
+
+                    Catch_Low_Status = STEP_LOW_CATCHING;
+                }
+            }
+
+            if (HAL_GetTick() - View_start_tick > 5000)
+            {
+                flag_view = 0;
+                View_Counter = 0;
+                Catch_Low_Status = STEP_LOW_BLIND_CATCHING;
             }
             break;
         }
-    case STEP_CATCH_OVER:
+    case STEP_LOW_CATCHING:
         {
+            // 达妙控制xy轴微调并吸取
+            slope_x.Set_Target(View_Target_x);
+            slope_y.Set_Target(View_Target_y);
+            Pump_Suck_KFS;
+            break;
+        }
+    case STEP_LOW_BLIND_CATCHING:
+        {
+            slope_x.Set_Target(ARM_BLIND_X);
+            slope_y.Set_Target(ARM_BLIND_Y);
+            Pump_Suck_KFS;
             break;
         }
     }
@@ -260,8 +337,9 @@ void Class_Arm_Control::Arm_Receive_KFS()
     {
     case STEP_RECEIVE_LIFT:
         {
+            flag_receive_over = 0;
             // 高度进入安全区
-            if (current_z > SAFE_DSI_TO_360)
+            if (current_z > SAFE_DSI_TO_UP)
             {
                 Receive_Status = STEP_RECEIVEING;
             }
@@ -269,27 +347,12 @@ void Class_Arm_Control::Arm_Receive_KFS()
         }
     case STEP_RECEIVEING:
         {
-            if (Arm_Receive_Positions == ARM_RECEIVE_LEFT)
+            slope_x.Set_Target(ARM_RECEIVE_X);
+            slope_y.Set_Target(ARM_RECEIVE_Y);
+            // 等待 XYZ 到位
+            if (Math_Abs(ARM_RECEIVE_X - current_x) < 10.0f && Math_Abs(ARM_RECEIVE_Y - current_y) < 10.0f && Math_Abs(ARM_RECEIVE_Z - current_z) < 10.0f)
             {
-                Arm_Work_Directions = ARM_WORK_LEFT;
-                slope_x.Set_Target(ARM_RECEIVE_L_X);
-                slope_y.Set_Target(ARM_RECEIVE_L_Y);
-                // 等待 XYZ 到位
-                if (Math_Abs(ARM_RECEIVE_L_X - current_x) < 10.0f && Math_Abs(ARM_RECEIVE_L_Y - current_y) < 10.0f && Math_Abs(ARM_RECEIVE_Z - current_z) < 10.0f)
-                {
-                    Receive_Status = STEP_RECEIVE_RELEASE;
-                }
-            }
-            else if (Arm_Receive_Positions == ARM_RECEIVE_RIGHT)
-            {
-                Arm_Work_Directions = ARM_WORK_RIGHT;
-                slope_x.Set_Target(ARM_RECEIVE_R_X);
-                slope_y.Set_Target(ARM_RECEIVE_R_Y);
-                // 等待 XYZ 到位
-                if (Math_Abs(ARM_RECEIVE_R_X - current_x) < 10.0f && Math_Abs(ARM_RECEIVE_R_Y - current_y) < 10.0f && Math_Abs(ARM_RECEIVE_Z - current_z) < 10.0f)
-                {
-                    Receive_Status = STEP_RECEIVE_RELEASE;
-                }
+                Receive_Status = STEP_RECEIVE_RELEASE;
             }
             break;
         }
@@ -317,6 +380,7 @@ void Class_Arm_Control::Arm_Receive_KFS()
         }
     case STEP_RECEIVE_OVER:
         {
+            flag_receive_over = 1;
             break;
         }
     }
@@ -330,8 +394,8 @@ void Class_Arm_Control::Arm_Put_Ready()
     // 选择末端模式
     up_mode = MODE_NOMAL;
 
-    slope_x.Set_Target(ARM_READY_F_X);
-    slope_y.Set_Target(ARM_READY_F_Y);
+    slope_x.Set_Target(ARM_READY_X);
+    slope_y.Set_Target(ARM_READY_Y);
     slope_3508.Set_Target(-(ARM_RECEIVE_Z - end_level_height) / PULLEY_R / 2.0f);
     Pump_Suck_KFS;
 
@@ -396,10 +460,10 @@ void Class_Arm_Control::Arm_Put_KFS()
         }
     case STEP_PUT_PULL:
         {
-            slope_x.Set_Target(ARM_READY_F_X);
-            slope_y.Set_Target(ARM_READY_F_Y);
+            slope_x.Set_Target(ARM_READY_X);
+            slope_y.Set_Target(ARM_READY_Y);
 
-            if (Math_Abs(ARM_READY_F_X - current_x) < 10.0f && Math_Abs(ARM_READY_F_Y - current_y) < 10.0f)
+            if (Math_Abs(ARM_READY_X - current_x) < 10.0f && Math_Abs(ARM_READY_Y - current_y) < 10.0f)
             {
                 Arm_Put_Status = STEP_PULL_DOWN;
             }
@@ -428,21 +492,8 @@ void Class_Arm_Control::Arm_Put_KFS()
 void Class_Arm_Control::Set_Relative_To_Reality()
 {
     Reality_Pos_z = current_z + Vision_Pos.Vision_Pos_z;
-    if (Arm_Work_Directions == ARM_WORK_LEFT)
-    {
-        Reality_Pos_x = current_camera_x + Vision_Pos.Vision_Pos_y;
-        Reality_Pos_y = current_camera_y - Vision_Pos.Vision_Pos_x;
-    }
-    else if (Arm_Work_Directions == ARM_WORK_FRONT)
-    {
-        Reality_Pos_x = current_camera_x + Vision_Pos.Vision_Pos_x;
-        Reality_Pos_y = current_camera_y + Vision_Pos.Vision_Pos_y;
-    }
-    else if (Arm_Work_Directions == ARM_WORK_RIGHT)
-    {
-        Reality_Pos_x = current_camera_x - Vision_Pos.Vision_Pos_y;
-        Reality_Pos_y = current_camera_y + Vision_Pos.Vision_Pos_x;
-    }
+    Reality_Pos_x = current_camera_x + Vision_Pos.Vision_Pos_y;
+    Reality_Pos_y = current_camera_y - Vision_Pos.Vision_Pos_x;
 }
 
 //========================================================================
@@ -488,7 +539,7 @@ void Class_Arm_Control::Init()
 
 void Class_Arm_Control::Arm_Solve_IK()
 {
-    // -----------------------末端模式控制-----------------------------
+    // 末端模式控制
     if (up_mode == MODE_HIGH)
     {
         target_angle_up = UP_ANGLE;
@@ -505,96 +556,61 @@ void Class_Arm_Control::Arm_Solve_IK()
         end_level_length = END_ARM_LENGTH + cos(DOWN_ANGLE) * UP_FIXED_HIGH;
     }
 
-    // ------------------------腕点分离-------------------------------
-    float wrist_x = target_x;
-    float wrist_y = target_y;
-    if (Arm_Work_Directions == ARM_WORK_LEFT)
-    {
-        wrist_x = target_x - end_level_length;
-        wrist_y = target_y;
-    }
-    else if (Arm_Work_Directions == ARM_WORK_FRONT)
-    {
-        wrist_x = target_x;
-        wrist_y = target_y - end_level_length;
-    }
-    else if (Arm_Work_Directions == ARM_WORK_RIGHT)
-    {
-        wrist_x = target_x + end_level_length;
-        wrist_y = target_y;
-    }
-
-    // -----------------------解算大臂和小臂----------------------------
-    // 1. 计算目标距离（斜边）
-    float center_sq = wrist_x * wrist_x + wrist_y * wrist_y;
+    // 计算斜边
+    float center_sq = (target_x - end_level_length) * (target_x - end_level_length) + target_y * target_y;
     float center = sqrtf(center_sq);
 
-    // 2. 增加物理限幅
-    float max_reach = UPPER_ARM_LENGTH + FORE_ARM_LENGTH;
-    float min_reach = Math_Abs(UPPER_ARM_LENGTH - FORE_ARM_LENGTH);
-    Math_Constrain(&center, min_reach, max_reach);
-
-    // 3. 计算大臂和小臂之间的内角 (使用余弦定理)
-    // 平方
+    // 计算大臂和小臂之间的内角
     float upper_sq = UPPER_ARM_LENGTH * UPPER_ARM_LENGTH;
     float fore_sq = FORE_ARM_LENGTH * FORE_ARM_LENGTH;
-    center_sq = center * center;
 
-    // 计算角度中间变量
-    float angle_upper_center = acosf((upper_sq + center_sq - fore_sq) / (2 * UPPER_ARM_LENGTH * center));
-    float angle_upper_fore = acosf((upper_sq + fore_sq - center_sq) / (2 * UPPER_ARM_LENGTH * FORE_ARM_LENGTH));
-    float angle_fore_center = acosf((fore_sq + center_sq - upper_sq) / (2 * FORE_ARM_LENGTH * center));
+    // 中间变量
+    float cos_upper_center = (upper_sq + center_sq - fore_sq) / (2 * UPPER_ARM_LENGTH * center);
+    float cos_upper_fore = (upper_sq + fore_sq - center_sq) / (2 * UPPER_ARM_LENGTH * FORE_ARM_LENGTH);
+    float cos_fore_center = (fore_sq + center_sq - upper_sq) / (2 * FORE_ARM_LENGTH * center);
 
-    float angle_center_base = atan2f(wrist_y, wrist_x);
+    // 安全限幅
+    Math_Constrain(&cos_upper_center, -1.0f, 1.0f);
+    Math_Constrain(&cos_upper_fore, -1.0f, 1.0f);
+    Math_Constrain(&cos_fore_center, -1.0f, 1.0f);
+    // 反余弦计算
+    float angle_upper_center = acosf(cos_upper_center);
+    float angle_upper_fore = acosf(cos_upper_fore);
+    float angle_fore_center = acosf(cos_fore_center);
+    float angle_center_base = atan2f(target_y, target_x - end_level_length);
 
     // 计算目标输出角度
-    if (Arm_Work_Directions == ARM_WORK_LEFT)
-    {
-        target_angle_upper = (angle_upper_center + angle_center_base - 90.0f * DEG_TO_RAD);
-        target_angle_fore = -(180.0f * DEG_TO_RAD - angle_upper_fore);
-        target_angle_end = -(90.0f * DEG_TO_RAD - angle_fore_center - (90.0f * DEG_TO_RAD - angle_center_base));
-    }
-    else if (Arm_Work_Directions == ARM_WORK_FRONT)
-    {
-        target_angle_upper = (angle_upper_center + angle_center_base - 90.0f * DEG_TO_RAD);
-        target_angle_fore = -(180.0f * DEG_TO_RAD - angle_upper_fore);
-        target_angle_end = 90.0f * DEG_TO_RAD - (90.0f * DEG_TO_RAD - angle_fore_center - (90.0f * DEG_TO_RAD - angle_center_base));
-    }
-    // 向右和向左对称，符号相反
-    else if (Arm_Work_Directions == ARM_WORK_RIGHT)
-    {
-        target_angle_upper = -(90.0f * DEG_TO_RAD - (angle_center_base - angle_upper_center));
-        target_angle_fore = (180.0f * DEG_TO_RAD - angle_upper_fore);
-        target_angle_end = (180.0f * DEG_TO_RAD - angle_fore_center - angle_center_base);
-    }
+    target_angle_upper = angle_upper_center + angle_center_base;
+    target_angle_fore = -(180.0f * DEG_TO_RAD - angle_upper_fore);
+    target_angle_end = -(90.0f * DEG_TO_RAD - angle_fore_center - (90.0f * DEG_TO_RAD - angle_center_base));
 }
 
 void Class_Arm_Control::Arm_Solve_FK()
 {
-    // --- 1. 获取当前所有电机的真实角度 ---
+    // 获取真实角度
     current_angle_upper = motor_dm[0].Get_Now_Angle(); // 大臂
     current_angle_fore = motor_dm[1].Get_Now_Angle(); // 小臂
     current_angle_end = motor_dm[2].Get_Now_Angle(); // 手腕
     current_angle_up = motor_dm[3].Get_Now_Angle(); // 俯仰
 
-    // --- 2. Z 轴实际高度 ---
-    end_level_height = sinf(current_angle_up) * UP_FIXED_HIGH - SUCKER_LENGTH; // 吸盘相对大臂的高度
+    // 独立计算Z轴
+    // 根据俯仰角度直接计算高度偏移
+    end_level_height = sinf(current_angle_up) * UP_FIXED_HIGH - SUCKER_LENGTH;
     current_z = end_level_height - motor_3508.Get_Now_Angle() * PULLEY_R * 2.0f;
 
-    // --- 3. 末端水平投影长度 ---
+    // 末端水平投影
     float L_horiz = END_ARM_LENGTH + cosf(current_angle_up) * UP_FIXED_HIGH;
 
-    // --- 4. 纯几何正运动学 ---
-    float alpha = current_angle_upper + 90.0f * DEG_TO_RAD;
+    // 向量累加
+    float alpha = current_angle_upper;
     float beta = alpha + current_angle_fore;
     float gamma = beta + current_angle_end;
 
-    // --- 5. 坐标投影累加 ---
-    // 末端载摄像头电机实际坐标
+    // 坐标投影累加
     current_camera_x = UPPER_ARM_LENGTH * cosf(alpha) + FORE_ARM_LENGTH * cosf(beta);
     current_camera_y = UPPER_ARM_LENGTH * sinf(alpha) + FORE_ARM_LENGTH * sinf(beta);
 
-    // 末端吸盘实际坐标
+    // 吸盘实际坐标
     current_x = current_camera_x + L_horiz * cosf(gamma);
     current_y = current_camera_y + L_horiz * sinf(gamma);
 }
@@ -602,7 +618,7 @@ void Class_Arm_Control::Arm_Solve_FK()
 void Class_Arm_Control::Arm_Drive_Motors()
 {
     // 输出值限幅
-    Math_Constrain(&target_angle_upper, -60.0f * DEG_TO_RAD, 85.0f * DEG_TO_RAD);
+    Math_Constrain(&target_angle_upper, 0.0f, 180.0f * DEG_TO_RAD);
     Math_Constrain(&target_angle_fore, -140.0f * DEG_TO_RAD, 140.0f * DEG_TO_RAD);
     Math_Constrain(&target_angle_end, -120.0f * DEG_TO_RAD, 120.0f * DEG_TO_RAD);
     Math_Constrain(&target_angle_up, -65.0f * DEG_TO_RAD, 40.0f * DEG_TO_RAD);

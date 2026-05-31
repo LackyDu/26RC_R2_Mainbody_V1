@@ -15,11 +15,10 @@ extern Class_Slope slope_3508;
 extern Class_Slope slope_x;
 extern Class_Slope slope_y;
 extern uint8_t flag_slope_en;
-extern uint8_t flag_vision_receive;
-extern Vision_Pos_struct Vision_Pos;
+extern uint8_t flag_catch_begin;
+extern uint8_t flag_view;
 
-/* 机械臂物理尺寸定义 (单位: mm)
- x轴范围(290,700) y轴范围(51,351) */
+/* 机械臂物理尺寸定义 (单位: mm) */
 #define UPPER_ARM_LENGTH    316.3f          // 大臂长度
 #define FORE_ARM_LENGTH     337.49f         // 小臂长度
 #define END_ARM_LENGTH    75.0f             // 横竖电机长度
@@ -32,29 +31,30 @@ extern Vision_Pos_struct Vision_Pos;
 #define DOWN_ANGLE    60.0f * DEG_TO_RAD     // 末端电机向下最大角度
 
 /* 机械臂准备位置 */
-#define ARM_READY_F_X 0.0f
-#define ARM_READY_F_Y 450.0f
-#define ARM_READY_L_X 650.0f
-#define ARM_READY_L_Y 0.0f
-#define ARM_READY_R_X -650.0f
-#define ARM_READY_R_Y 0.0f
-#define ARM_READY_Z 100.0f
+#define ARM_READY_X 330.0f
+#define ARM_READY_Y 200.0f
+#define ARM_READY_NEG200_Z 50.0f
+#define ARM_READY_0_Z 50.0f
+#define ARM_READY_200_Z 250.0f
+#define ARM_READY_400_Z 450.0f
+
+/* 机械臂盲抓位置 */
+#define ARM_BLIND_X 810.0f
+#define ARM_BLIND_Y 200.0f
 
 /* 机械臂存放位置 */
-#define ARM_RECEIVE_L_X 100.0f
-#define ARM_RECEIVE_L_Y 500.0f
-#define ARM_RECEIVE_R_X -100.0f
-#define ARM_RECEIVE_R_Y 500.0f
-#define ARM_RECEIVE_Z 600.0f
+#define ARM_RECEIVE_X 0.0f
+#define ARM_RECEIVE_Y 500.0f
+#define ARM_RECEIVE_Z 750.0f
 
 /* 路径安全距离限幅 */
-#define SAFE_DSI_TO_360 200.0f
-#define ARM_SAFE_Y 600.0f
+#define SAFE_DSI_TO_UP 700.0f
+#define ARM_SAFE_X 600.0f
 
 /* 三区放置位置 */
 #define ARM_PUT_SECOND_Z 1000.0f
-#define ARM_PUT_SECOND_Y 750.0f
-#define ARM_PUT_SECOND_X 0.0f
+#define ARM_PUT_SECOND_Y 0.0f
+#define ARM_PUT_SECOND_X 750.0f
 
 /* 功能函数定义 */
 // 开气泵
@@ -66,6 +66,8 @@ extern Vision_Pos_struct Vision_Pos;
 // 吹气
 #define Blow_Enable HAL_GPIO_WritePin(GPIOA, GPIO_PIN_0, GPIO_PIN_SET)
 #define Blow_Disable HAL_GPIO_WritePin(GPIOA, GPIO_PIN_0, GPIO_PIN_RESET)
+// 气压计判断吸住
+#define Is_Sucked (HAL_GPIO_ReadPin(GPIOE, GPIO_PIN_13)==GPIO_PIN_RESET)
 
 /* 模式：末端状态定义 */
 enum Enum_Up_Mode
@@ -76,16 +78,6 @@ enum Enum_Up_Mode
 };
 
 extern Enum_Up_Mode up_mode;
-
-/* 模式：机械臂吸取方向定义 */
-enum Enum_Arm_Work_Directions
-{
-    ARM_WORK_FRONT,
-    ARM_WORK_LEFT,
-    ARM_WORK_RIGHT,
-};
-
-extern Enum_Arm_Work_Directions Arm_Work_Directions;
 
 /* 模式：机械臂存放位置定义 */
 enum Enum_Arm_Receive_Positions
@@ -125,13 +117,23 @@ enum Enum_Arm_Put_Status
     STEP_PUT_OVER,
 };
 
+/* 三级子状态：吸取正常KFS任务定义 */
+enum Enum_Catch_Nomal_Status
+{
+    STEP_NOMAL_CATCH_READY, // 准备
+    STEP_NOMAL_CATCH_AIM, // 瞄准
+    STEP_NOMAL_CATCHING, // 抓取
+    STEP_NOMAL_BLIND_CATCHING, // 盲抓
+};
+
 /* 三级子状态：吸取低一层KFS任务定义 */
 enum Enum_Catch_Low_Status
 {
-    STEP_CATCH_EXTEND = 0, // 伸出X轴
-    STEP_CATCH_LOWER, // 降下Z轴
-    STEP_CATCHING, // 视觉微调与吸取
-    STEP_CATCH_OVER, // 任务完成
+    STEP_LOW_CATCH_EXTEND, // 伸出X轴
+    STEP_LOW_CATCH_LOWER, // 降下Z轴
+    STEP_LOW_CATCH_AIM, // 瞄准
+    STEP_LOW_CATCHING, // 抓取
+    STEP_LOW_BLIND_CATCHING,
 };
 
 /* 三级子状态：存KFS任务定义 */
