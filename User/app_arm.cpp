@@ -13,6 +13,8 @@ Class_PID torque_PID;
 // 路径规划
 Class_CubicPlanner planner_x;
 Class_CubicPlanner planner_y;
+// 手腕机械臂规划
+Class_CubicPlanner planner_gamma;
 // 状态联合体
 Enum_Up_Mode up_mode; // 末端工作模式
 Enum_Arm_Zone2_Status Arm_Zone2_Status; // 机械臂二区工作状态
@@ -144,7 +146,7 @@ void Class_Arm_Control::Arm_Catch_Ready()
 
     // 开始运动
     slope_3508.Set_Target(-(target_ready_z - end_level_height) / PULLEY_R / 2.0f);
-    Set_Cartesian_Target(ARM_READY_X,ARM_READY_Y, 2.0f);
+    Set_Cartesian_Target(ARM_READY_X,ARM_READY_Y, 0.0f, 2.0f);
     Pump_Release_KFS;
 
     // 等待到位
@@ -216,13 +218,13 @@ void Class_Arm_Control::Arm_Catch_Nomal_KFS()
         }
     case STEP_NOMAL_CATCHING:
         {
-            Set_Cartesian_Target(View_Target_x, View_Target_y, 2.0f);
+            Set_Cartesian_Target(View_Target_x, View_Target_y, 0.0f, 2.0f);
             Pump_Suck_KFS;
             break;
         }
     case STEP_NOMAL_BLIND_CATCHING:
         {
-            Set_Cartesian_Target(ARM_BLIND_X,ARM_BLIND_Y, 2.0f);
+            Set_Cartesian_Target(ARM_BLIND_X,ARM_BLIND_Y, 0.0f, 2.0f);
             Pump_Suck_KFS;
             break;
         }
@@ -244,7 +246,7 @@ void Class_Arm_Control::Arm_Catch_Low_KFS()
     case STEP_LOW_CATCH_EXTEND:
         {
             // 末端置于x轴的安全位置
-            Set_Cartesian_Target(ARM_SAFE_X,ARM_READY_Y, 2.0f);
+            Set_Cartesian_Target(ARM_SAFE_X,ARM_READY_Y, 0.0f, 2.0f);
 
             if (Math_Abs(current_x - ARM_SAFE_X) < 10.0f)
             {
@@ -303,13 +305,13 @@ void Class_Arm_Control::Arm_Catch_Low_KFS()
     case STEP_LOW_CATCHING:
         {
             // 达妙控制xy轴微调并吸取
-            Set_Cartesian_Target(View_Target_x, View_Target_y, 2.0f);
+            Set_Cartesian_Target(View_Target_x, View_Target_y, 0.0f, 2.0f);
             Pump_Suck_KFS;
             break;
         }
     case STEP_LOW_BLIND_CATCHING:
         {
-            Set_Cartesian_Target(ARM_BLIND_X,ARM_BLIND_Y, 2.0f);
+            Set_Cartesian_Target(ARM_BLIND_X,ARM_BLIND_Y, 0.0f, 2.0f);
             Pump_Suck_KFS;
             break;
         }
@@ -338,15 +340,35 @@ void Class_Arm_Control::Arm_Receive_KFS()
             // 高度进入安全区
             if (current_z > SAFE_DSI_TO_UP)
             {
-                Receive_Status = STEP_RECEIVEING;
+                Receive_Status = STEP_RECEIVEING_POS1;
             }
             break;
         }
-    case STEP_RECEIVEING:
+    case STEP_RECEIVEING_POS1:
         {
-            Set_Cartesian_Target(ARM_RECEIVE_X,ARM_RECEIVE_Y, 2.0f);
+            Set_Cartesian_Target(ARM_RECEIVE_POS1_X,ARM_RECEIVE_POS1_Y, 0.0f, 2.0f);
             // 等待 XYZ 到位
-            if (Math_Abs(ARM_RECEIVE_X - current_x) < 10.0f && Math_Abs(ARM_RECEIVE_Y - current_y) < 10.0f && Math_Abs(ARM_RECEIVE_Z - current_z) < 10.0f)
+            if (Math_Abs(ARM_RECEIVE_POS1_X - current_x) < 10.0f && Math_Abs(ARM_RECEIVE_POS1_Y - current_y) < 10.0f && Math_Abs(ARM_RECEIVE_Z - current_z) < 10.0f)
+            {
+                Receive_Status = STEP_RECEIVEING_POS2;
+            }
+            break;
+        }
+    case STEP_RECEIVEING_POS2:
+        {
+            Set_Cartesian_Target(ARM_RECEIVE_POS2_X,ARM_RECEIVE_POS2_Y, 90.0f, 1.0f);
+            // 等待 XY 到位
+            if (Math_Abs(ARM_RECEIVE_POS2_X - current_x) < 10.0f && Math_Abs(ARM_RECEIVE_POS2_Y - current_y) < 10.0f)
+            {
+                Receive_Status = STEP_RECEIVEING_POS3;
+            }
+            break;
+        }
+    case STEP_RECEIVEING_POS3:
+        {
+            Set_Cartesian_Target(ARM_RECEIVE_POS3_X,ARM_RECEIVE_POS3_Y, 90.0f, 1.0f);
+            // 等待 XY 到位
+            if (Math_Abs(ARM_RECEIVE_POS3_X - current_x) < 10.0f && Math_Abs(ARM_RECEIVE_POS3_Y - current_y) < 10.0f)
             {
                 Receive_Status = STEP_RECEIVE_RELEASE;
             }
@@ -369,8 +391,18 @@ void Class_Arm_Control::Arm_Receive_KFS()
             // 到 200ms 关气
             if (HAL_GetTick() - blow_start_tick >= 200)
             {
-                Receive_Status = STEP_RECEIVE_OVER;
+                Receive_Status = STEP_RECEIVEING_POS4;
                 Blow_Disable;
+            }
+            break;
+        }
+    case STEP_RECEIVEING_POS4:
+        {
+            Set_Cartesian_Target(ARM_RECEIVE_POS4_X,ARM_RECEIVE_POS4_Y, 90.0f, 1.0f);
+            // 等待 XY 到位
+            if (Math_Abs(ARM_RECEIVE_POS4_X - current_x) < 10.0f && Math_Abs(ARM_RECEIVE_POS4_Y - current_y) < 10.0f)
+            {
+                Receive_Status = STEP_RECEIVE_OVER;
             }
             break;
         }
@@ -390,7 +422,7 @@ void Class_Arm_Control::Arm_Put_Ready()
     // 选择末端模式
     up_mode = MODE_NOMAL;
 
-    Set_Cartesian_Target(ARM_READY_X,ARM_READY_X, 2.0f);
+    Set_Cartesian_Target(ARM_READY_X,ARM_READY_Y, 0.0f, 2.0f);
     slope_3508.Set_Target(-(ARM_RECEIVE_Z - end_level_height) / PULLEY_R / 2.0f);
     Pump_Suck_KFS;
 
@@ -423,7 +455,7 @@ void Class_Arm_Control::Arm_Put_KFS()
         }
     case STEP_PUT_PUSH:
         {
-            Set_Cartesian_Target(ARM_PUT_SECOND_X,ARM_PUT_SECOND_Y, 2.0f);
+            Set_Cartesian_Target(ARM_PUT_SECOND_X,ARM_PUT_SECOND_Y, 0.0f, 2.0f);
             if (Math_Abs(ARM_PUT_SECOND_X - current_x) < 10.0f && Math_Abs(ARM_PUT_SECOND_Y - current_y) < 10.0f)
             {
                 Arm_Put_Status = STEP_PUT_RELEASE;
@@ -454,7 +486,7 @@ void Class_Arm_Control::Arm_Put_KFS()
         }
     case STEP_PUT_PULL:
         {
-            Set_Cartesian_Target(ARM_READY_X,ARM_READY_Y, 2.0f);
+            Set_Cartesian_Target(ARM_READY_X,ARM_READY_Y, 0.0f, 2.0f);
 
             if (Math_Abs(ARM_READY_X - current_x) < 10.0f && Math_Abs(ARM_READY_Y - current_y) < 10.0f)
             {
@@ -539,50 +571,50 @@ void Class_Arm_Control::Init()
 
 void Class_Arm_Control::Arm_Solve_IK()
 {
-    // 末端模式控制
-    if (up_mode == MODE_HIGH)
-    {
-        target_angle_up = UP_ANGLE;
-    }
-    else if (up_mode == MODE_NOMAL)
-    {
-        target_angle_up = 0.0f;
-    }
-    else if (up_mode == MODE_LOW)
-    {
-        target_angle_up = -DOWN_ANGLE;
-    }
+    // =================末端俯仰模式控制=================
+    if (up_mode == MODE_HIGH) target_angle_up = UP_ANGLE;
+    else if (up_mode == MODE_NOMAL) target_angle_up = 0.0f;
+    else if (up_mode == MODE_LOW) target_angle_up = -DOWN_ANGLE;
 
     float current_planned_up_angle = slope_dm.Get_Out();
     end_level_length = END_ARM_LENGTH + cosf(current_planned_up_angle) * UP_FIXED_HIGH;
 
-    // 计算斜边
-    float center_sq = (target_x - end_level_length) * (target_x - end_level_length) + target_y * target_y;
+    // =================连续姿态腕点分离=================
+    float planned_gamma = planner_gamma.Get_Out_Pos();
+    float wrist_x = target_x - cosf(planned_gamma) * end_level_length;
+    float wrist_y = target_y - sinf(planned_gamma) * end_level_length;
+
+    // =================大臂与小臂逆运动学解算=================
+    float center_sq = wrist_x * wrist_x + wrist_y * wrist_y;
     float center = sqrtf(center_sq);
 
-    // 计算大臂和小臂之间的内角
+    float max_reach = UPPER_ARM_LENGTH + FORE_ARM_LENGTH;
+    float min_reach = Math_Abs(UPPER_ARM_LENGTH - FORE_ARM_LENGTH);
+    Math_Constrain(&center, min_reach, max_reach);
+    center_sq = center * center;
+
     float upper_sq = UPPER_ARM_LENGTH * UPPER_ARM_LENGTH;
     float fore_sq = FORE_ARM_LENGTH * FORE_ARM_LENGTH;
 
-    // 中间变量
     float cos_upper_center = (upper_sq + center_sq - fore_sq) / (2 * UPPER_ARM_LENGTH * center);
     float cos_upper_fore = (upper_sq + fore_sq - center_sq) / (2 * UPPER_ARM_LENGTH * FORE_ARM_LENGTH);
     float cos_fore_center = (fore_sq + center_sq - upper_sq) / (2 * FORE_ARM_LENGTH * center);
 
-    // 安全限幅
     Math_Constrain(&cos_upper_center, -1.0f, 1.0f);
     Math_Constrain(&cos_upper_fore, -1.0f, 1.0f);
     Math_Constrain(&cos_fore_center, -1.0f, 1.0f);
-    // 反余弦计算
+
     float angle_upper_center = acosf(cos_upper_center);
     float angle_upper_fore = acosf(cos_upper_fore);
     float angle_fore_center = acosf(cos_fore_center);
-    float angle_center_base = atan2f(target_y, target_x - end_level_length);
+    float angle_center_base = atan2f(wrist_y, wrist_x);
 
-    // 计算目标输出角度
     target_angle_upper = angle_upper_center + angle_center_base;
     target_angle_fore = -(180.0f * DEG_TO_RAD - angle_upper_fore);
-    target_angle_end = -(90.0f * DEG_TO_RAD - angle_fore_center - (90.0f * DEG_TO_RAD - angle_center_base));
+
+    // =================末端手腕姿态补偿=================
+    float base_fore_diff = angle_center_base - angle_fore_center;
+    target_angle_end = planned_gamma - base_fore_diff;
 }
 
 void Class_Arm_Control::Arm_Solve_FK()
@@ -635,11 +667,11 @@ void Class_Arm_Control::Arm_Drive_Motors()
 /**
  * 笛卡尔空间直线发车函数
  */
-void Class_Arm_Control::Set_Cartesian_Target(float End_Pos_x, float End_Pos_y, float T)
+void Class_Arm_Control::Set_Cartesian_Target(float End_Pos_x, float End_Pos_y, float End_Gamma, float T)
 {
-    static float last_target_x, last_target_y;
+    static float last_target_x, last_target_y, last_target_gamma;
 
-    if (Math_Abs(End_Pos_x - last_target_x) < 10.0f && Math_Abs(End_Pos_y - last_target_y) < 10.0f)
+    if (Math_Abs(End_Pos_x - last_target_x) < 10.0f && Math_Abs(End_Pos_y - last_target_y) < 10.0f && Math_Abs(End_Gamma - last_target_gamma) < 0.05f)
     {
         return;
     }
@@ -647,21 +679,30 @@ void Class_Arm_Control::Set_Cartesian_Target(float End_Pos_x, float End_Pos_y, f
     // 更新目标记录
     last_target_x = End_Pos_x;
     last_target_y = End_Pos_y;
+    last_target_gamma = End_Gamma;
+
+    float current_gamma = current_angle_upper + current_angle_fore + current_angle_end;
 
     // 设置目标值
     planner_x.Set_Current_Pos(current_x);
     planner_y.Set_Current_Pos(current_y);
+    planner_gamma.Set_Current_Pos(current_gamma);
+
     planner_x.Set_Target(End_Pos_x, 0.0f, T);
     planner_y.Set_Target(End_Pos_y, 0.0f, T);
+    planner_gamma.Set_Target(End_Gamma * DEG_TO_RAD, 0.0f, T);
 }
 
 void Class_Arm_Control::TIM_5ms_PeriodElapsedCallback()
 {
     if (init_finished)
     {
-        // 笛卡尔空间路径规划
+        // 吸盘路径笛卡尔空间路径规划
         planner_x.TIM_CubicPlanner_PeriodElapsedCallback(0.005f);
         planner_y.TIM_CubicPlanner_PeriodElapsedCallback(0.005f);
+
+        // 末端电机关节空间规划
+        planner_gamma.TIM_CubicPlanner_PeriodElapsedCallback(0.005f);
 
         // 电机输出目标角度计算
         target_x = planner_x.Get_Out_Pos();

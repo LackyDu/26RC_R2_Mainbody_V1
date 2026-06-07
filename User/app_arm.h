@@ -20,7 +20,7 @@ extern uint8_t flag_view;
 #define UPPER_ARM_LENGTH    316.3f          // 大臂长度
 #define FORE_ARM_LENGTH     337.49f         // 小臂长度
 #define END_ARM_LENGTH    75.0f             // 横竖电机长度
-#define UP_FIXED_HIGH   153.5f              // 电机到吸盘打印件长度
+#define UP_FIXED_HIGH   183.5f              // 电机到吸盘打印件长度
 #define SUCKER_LENGTH 24.0f                 // 末端水平电机到吸盘中心固定高度
 #define PULLEY_R   14.32f                   // 3508同步带轮半径
 
@@ -41,12 +41,19 @@ extern uint8_t flag_view;
 #define ARM_BLIND_Y 200.0f
 
 /* 机械臂存放位置 */
-#define ARM_RECEIVE_X 0.0f
-#define ARM_RECEIVE_Y 500.0f
-#define ARM_RECEIVE_Z 750.0f
+#define ARM_RECEIVE_Z 620.0f
+
+#define ARM_RECEIVE_POS1_X 550.0f
+#define ARM_RECEIVE_POS1_Y 450.0f
+#define ARM_RECEIVE_POS2_X 250.0f
+#define ARM_RECEIVE_POS2_Y 700.0f
+#define ARM_RECEIVE_POS3_X 250.0f
+#define ARM_RECEIVE_POS3_Y 535.0f
+#define ARM_RECEIVE_POS4_X 250.0f
+#define ARM_RECEIVE_POS4_Y 450.0f
 
 /* 路径安全距离限幅 */
-#define SAFE_DSI_TO_UP 700.0f
+#define SAFE_DSI_TO_UP 100.0f
 #define ARM_SAFE_X 600.0f
 
 /* 三区放置位置 */
@@ -78,12 +85,14 @@ enum Enum_Up_Mode
 
 extern Enum_Up_Mode up_mode;
 
-/* 模式：机械臂存放位置定义 */
-enum Enum_Arm_Receive_Positions
+/* 模式：机械臂吸取方向定义 */
+enum Enum_Arm_Work_Directions
 {
-    ARM_RECEIVE_LEFT,
-    ARM_RECEIVE_RIGHT,
+    ARM_WORK_FRONT,
+    ARM_WORK_RIGHT,
 };
+
+extern Enum_Arm_Work_Directions Arm_Work_Directions;
 
 /* 二级子状态：机械臂二区工作状态定义 */
 enum Enum_Arm_Zone2_Status
@@ -139,9 +148,12 @@ enum Enum_Catch_Low_Status
 enum Enum_Receive_Status
 {
     STEP_RECEIVE_LIFT = 0, // Z轴单独升高
-    STEP_RECEIVEING, // XY轴收回
+    STEP_RECEIVEING_POS1, // XY轴准备外翻
+    STEP_RECEIVEING_POS2, // XY轴外翻
+    STEP_RECEIVEING_POS3,  // XY轴存放
     STEP_RECEIVE_RELEASE, // 松开吸盘，开启吹气
     STEP_RECEIVE_BLOWING, // 吹气计时中
+    STEP_RECEIVEING_POS4, // XY轴回收
     STEP_RECEIVE_OVER, // 任务完成
 };
 
@@ -180,7 +192,7 @@ public:
     // 角度给电机输出
     void Arm_Drive_Motors();
     // 笛卡尔空间直线发车函数
-    void Set_Cartesian_Target(float End_Pos_x, float End_Pos_y, float T);
+    void Set_Cartesian_Target(float End_Pos_x, float End_Pos_y, float End_Gamma, float T);
     // 视觉坐标变换
     void Set_Relative_To_Reality();
     // 定时器回调函数
