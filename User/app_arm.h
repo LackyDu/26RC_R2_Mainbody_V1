@@ -4,17 +4,15 @@
 #include "alg_slope.h"
 #include "dvc_motor_dm_h7.h"
 #include "dvc_motor_dji_h7.h"
+#include "alg_CubicPlanner.h"
 #include "vision.h"
 #include <cmath>
 
 extern Class_Motor_DM_Normal motor_dm[4];
-extern Class_Slope slope_dm[4];
+extern Class_Slope slope_dm;
 extern Class_Motor_DJI_C620 motor_3508;
-extern Class_PID torque_PID[4];
+extern Class_PID torque_PID;
 extern Class_Slope slope_3508;
-extern Class_Slope slope_x;
-extern Class_Slope slope_y;
-extern uint8_t flag_slope_en;
 extern uint8_t flag_catch_begin;
 extern uint8_t flag_view;
 
@@ -58,16 +56,17 @@ extern uint8_t flag_view;
 
 /* 功能函数定义 */
 // 开气泵
-#define Pump_Enable HAL_GPIO_WritePin(GPIOE, GPIO_PIN_9, GPIO_PIN_SET)
-#define Pump_Disable HAL_GPIO_WritePin(GPIOE, GPIO_PIN_9, GPIO_PIN_RESET)
+#define Pump_Enable HAL_GPIO_WritePin(GPIOC, GPIO_PIN_10, GPIO_PIN_SET)
+#define Pump_Disable HAL_GPIO_WritePin(GPIOC, GPIO_PIN_10, GPIO_PIN_RESET)
 // 吸KFS
-#define Pump_Suck_KFS HAL_GPIO_WritePin(GPIOA, GPIO_PIN_2, GPIO_PIN_SET)
-#define Pump_Release_KFS HAL_GPIO_WritePin(GPIOA, GPIO_PIN_2, GPIO_PIN_RESET)
+#define Pump_Suck_KFS HAL_GPIO_WritePin(GPIOC, GPIO_PIN_11, GPIO_PIN_SET)
+#define Pump_Release_KFS HAL_GPIO_WritePin(GPIOC, GPIO_PIN_11, GPIO_PIN_RESET)
 // 吹气
-#define Blow_Enable HAL_GPIO_WritePin(GPIOA, GPIO_PIN_0, GPIO_PIN_SET)
-#define Blow_Disable HAL_GPIO_WritePin(GPIOA, GPIO_PIN_0, GPIO_PIN_RESET)
+
+#define Blow_Enable HAL_GPIO_WritePin(GPIOC, GPIO_PIN_12, GPIO_PIN_SET)
+#define Blow_Disable HAL_GPIO_WritePin(GPIOC, GPIO_PIN_12, GPIO_PIN_RESET)
 // 气压计判断吸住
-#define Is_Sucked (HAL_GPIO_ReadPin(GPIOE, GPIO_PIN_13)==GPIO_PIN_RESET)
+#define Is_Sucked (HAL_GPIO_ReadPin(GPIOE, GPIO_PIN_14)==GPIO_PIN_RESET)
 
 /* 模式：末端状态定义 */
 enum Enum_Up_Mode
@@ -164,6 +163,11 @@ public:
     // 竖直方向高度差
     float delta_z = 0.0f;
 
+    // 逆解算：吸盘目标位置→电机目标角度
+    float target_x = 0.0f;
+    float target_y = 0.0f;
+    float target_z = 0.0f;
+
     float current_x = 0.0f;
     float current_y = 0.0f;
     float current_z = 0.0f;
@@ -175,6 +179,8 @@ public:
     void Arm_Solve_FK();
     // 角度给电机输出
     void Arm_Drive_Motors();
+    // 笛卡尔空间直线发车函数
+    void Set_Cartesian_Target(float End_Pos_x, float End_Pos_y, float T);
     // 视觉坐标变换
     void Set_Relative_To_Reality();
     // 定时器回调函数
@@ -205,12 +211,6 @@ private:
     float end_level_length = 0.0f;
     // 末端竖直方向高度
     float end_level_height = 0.0f;
-
-    // 逆解算：吸盘目标位置→电机目标角度
-    float target_x = 0.0f;
-    float target_y = 0.0f;
-    float target_z = 0.0f;
-
 
     // 正解算：电机实际角度→吸盘实际坐标
     float current_angle_upper = 0.0f;

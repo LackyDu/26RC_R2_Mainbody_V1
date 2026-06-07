@@ -6,13 +6,13 @@
 Class_Motor_DM_Normal motor_dm[4]; //序号从顶端到末端
 Class_Motor_DJI_C620 motor_3508;
 // 电机输出斜坡
-Class_Slope slope_dm[4];
+Class_Slope slope_dm;
 Class_Slope slope_3508;
 // 扭矩PID
-Class_PID torque_PID[4];
-// 路径规划斜坡
-Class_Slope slope_x;
-Class_Slope slope_y;
+Class_PID torque_PID;
+// 路径规划
+Class_CubicPlanner planner_x;
+Class_CubicPlanner planner_y;
 // 状态联合体
 Enum_Up_Mode up_mode; // 末端工作模式
 Enum_Arm_Zone2_Status Arm_Zone2_Status; // 机械臂二区工作状态
@@ -22,7 +22,6 @@ Enum_Catch_Nomal_Status Catch_Nomal_Status; // 吸取正常KFS任务状态
 Enum_Receive_Status Receive_Status; // 回收KFS任务状态
 Enum_Arm_Put_Status Arm_Put_Status; // 放置KFS任务状态
 // 标志位
-uint8_t flag_slope_en; // 使能开始计算斜坡
 uint8_t flag_vision_receive; // 视觉接收完成
 uint8_t flag_catch_begin; // 机械臂开始吸取KFS
 uint8_t flag_catch_ready_over; // 机械臂准备位置完成
@@ -37,11 +36,14 @@ Enum_Next_Target_z Next_Target_z;
 /* 机械臂中断回调函数（主状态机） */
 void Class_Arm_Control::TIM_Task_PeriodElapsedCallback()
 {
-    // 二区任务
-    Task_Zone2();
+    if (init_finished)
+    {
+        // 二区任务
+        Task_Zone2();
 
-    // 三区任务
-    // Task_Zone3();
+        // 三区任务
+        // Task_Zone3();
+    }
 }
 
 /*
@@ -142,12 +144,11 @@ void Class_Arm_Control::Arm_Catch_Ready()
 
     // 开始运动
     slope_3508.Set_Target(-(target_ready_z - end_level_height) / PULLEY_R / 2.0f);
-    slope_x.Set_Target(ARM_READY_X);
-    slope_y.Set_Target(ARM_READY_Y);
+    Set_Cartesian_Target(ARM_READY_X,ARM_READY_Y, 2.0f);
     Pump_Release_KFS;
 
     // 等待到位
-    if (Math_Abs(current_z - target_ready_z) < 10.0f && Math_Abs(current_x - ARM_READY_X) < 10.0f && Math_Abs(current_y - ARM_READY_Y) < 10.0f)
+    if (Math_Abs(current_z - target_ready_z) < 10.0f && !planner_x.Is_active() && !planner_y.Is_active())
     {
         flag_catch_ready_over = 1;
     }
@@ -215,15 +216,13 @@ void Class_Arm_Control::Arm_Catch_Nomal_KFS()
         }
     case STEP_NOMAL_CATCHING:
         {
-            slope_x.Set_Target(View_Target_x);
-            slope_y.Set_Target(View_Target_y);
+            Set_Cartesian_Target(View_Target_x, View_Target_y, 2.0f);
             Pump_Suck_KFS;
             break;
         }
     case STEP_NOMAL_BLIND_CATCHING:
         {
-            slope_x.Set_Target(ARM_BLIND_X);
-            slope_y.Set_Target(ARM_BLIND_Y);
+            Set_Cartesian_Target(ARM_BLIND_X,ARM_BLIND_Y, 2.0f);
             Pump_Suck_KFS;
             break;
         }
@@ -245,7 +244,7 @@ void Class_Arm_Control::Arm_Catch_Low_KFS()
     case STEP_LOW_CATCH_EXTEND:
         {
             // 末端置于x轴的安全位置
-            slope_x.Set_Target(ARM_SAFE_X);
+            Set_Cartesian_Target(ARM_SAFE_X,ARM_READY_Y, 2.0f);
 
             if (Math_Abs(current_x - ARM_SAFE_X) < 10.0f)
             {
@@ -304,15 +303,13 @@ void Class_Arm_Control::Arm_Catch_Low_KFS()
     case STEP_LOW_CATCHING:
         {
             // 达妙控制xy轴微调并吸取
-            slope_x.Set_Target(View_Target_x);
-            slope_y.Set_Target(View_Target_y);
+            Set_Cartesian_Target(View_Target_x, View_Target_y, 2.0f);
             Pump_Suck_KFS;
             break;
         }
     case STEP_LOW_BLIND_CATCHING:
         {
-            slope_x.Set_Target(ARM_BLIND_X);
-            slope_y.Set_Target(ARM_BLIND_Y);
+            Set_Cartesian_Target(ARM_BLIND_X,ARM_BLIND_Y, 2.0f);
             Pump_Suck_KFS;
             break;
         }
@@ -347,8 +344,7 @@ void Class_Arm_Control::Arm_Receive_KFS()
         }
     case STEP_RECEIVEING:
         {
-            slope_x.Set_Target(ARM_RECEIVE_X);
-            slope_y.Set_Target(ARM_RECEIVE_Y);
+            Set_Cartesian_Target(ARM_RECEIVE_X,ARM_RECEIVE_Y, 2.0f);
             // 等待 XYZ 到位
             if (Math_Abs(ARM_RECEIVE_X - current_x) < 10.0f && Math_Abs(ARM_RECEIVE_Y - current_y) < 10.0f && Math_Abs(ARM_RECEIVE_Z - current_z) < 10.0f)
             {
@@ -394,8 +390,7 @@ void Class_Arm_Control::Arm_Put_Ready()
     // 选择末端模式
     up_mode = MODE_NOMAL;
 
-    slope_x.Set_Target(ARM_READY_X);
-    slope_y.Set_Target(ARM_READY_Y);
+    Set_Cartesian_Target(ARM_READY_X,ARM_READY_X, 2.0f);
     slope_3508.Set_Target(-(ARM_RECEIVE_Z - end_level_height) / PULLEY_R / 2.0f);
     Pump_Suck_KFS;
 
@@ -428,8 +423,7 @@ void Class_Arm_Control::Arm_Put_KFS()
         }
     case STEP_PUT_PUSH:
         {
-            slope_x.Set_Target(ARM_PUT_SECOND_X);
-            slope_y.Set_Target(ARM_PUT_SECOND_Y);
+            Set_Cartesian_Target(ARM_PUT_SECOND_X,ARM_PUT_SECOND_Y, 2.0f);
             if (Math_Abs(ARM_PUT_SECOND_X - current_x) < 10.0f && Math_Abs(ARM_PUT_SECOND_Y - current_y) < 10.0f)
             {
                 Arm_Put_Status = STEP_PUT_RELEASE;
@@ -460,8 +454,7 @@ void Class_Arm_Control::Arm_Put_KFS()
         }
     case STEP_PUT_PULL:
         {
-            slope_x.Set_Target(ARM_READY_X);
-            slope_y.Set_Target(ARM_READY_Y);
+            Set_Cartesian_Target(ARM_READY_X,ARM_READY_Y, 2.0f);
 
             if (Math_Abs(ARM_READY_X - current_x) < 10.0f && Math_Abs(ARM_READY_Y - current_y) < 10.0f)
             {
@@ -521,20 +514,27 @@ void Class_Arm_Control::Init()
     motor_dm[3].Set_K_P(80.0f);
     motor_dm[3].Set_K_D(1.5f);
 
-    // 力矩PID初始化
-    torque_PID[0].Init(200.0f, 0.0f, 0.0f, 0.0f, 3.0f, 3.0f, 0.001f, 0.005f);
-    torque_PID[1].Init(100.0f, 0.0f, 0.0f, 0.0f, 3.0f, 3.0f, 0.001f, 0.005f);
-    torque_PID[2].Init(20.0f, 0.0f, 0.0f, 0.0f, 2.0f, 2.0f, 0.001f, 0.005f);
-    torque_PID[3].Init(80.0f, 0.0f, 0.0f, 0.0f, 2.0f, 2.0f, 0.001f, 0.005f);
+    // 末端电机 力矩PID+斜坡
+    torque_PID.Init(60.0f, 0.0f, 0.0f, 0.0f, 2.0f, 2.0f, 0.001f, 0.005f);
+    slope_3508.Init(0.02f, 0.02, Slope_First_TARGET);
+    slope_dm.Init(0.005f, 0.005f, Slope_First_REAL);
 
-    // 斜坡函数初始化
-    slope_3508.Init(0.02f, 0.02, Slope_First_REAL);
-    slope_dm[0].Init(0.005f, 0.005f, Slope_First_REAL);
-    slope_dm[1].Init(0.01f, 0.01f, Slope_First_REAL);
-    slope_dm[2].Init(0.01f, 0.01f, Slope_First_REAL);
-    slope_dm[3].Init(0.005f, 0.005f, Slope_First_REAL);
-    slope_x.Init(1.5f, 1.5f, Slope_First_TARGET);
-    slope_y.Init(1.5f, 1.5f, Slope_First_TARGET);
+    motor_dm[0].FDCAN_Send_Enter();
+    motor_dm[1].FDCAN_Send_Enter();
+    motor_dm[2].FDCAN_Send_Enter();
+    motor_dm[3].FDCAN_Send_Enter();
+
+    slope_dm.Set_Now_Real(motor_dm[3].Get_Now_Angle());
+    slope_dm.Set_Target(motor_dm[3].Get_Now_Angle());
+    slope_dm.TIM_Calculate_PeriodElapsedCallback();
+
+    HAL_Delay(1000);
+
+    slope_dm.Reset_To(motor_dm[3].Get_Now_Angle());
+
+    Arm_Solve_FK();
+    planner_x.Set_Current_Pos(current_x);
+    planner_y.Set_Current_Pos(current_y);
 }
 
 void Class_Arm_Control::Arm_Solve_IK()
@@ -543,18 +543,18 @@ void Class_Arm_Control::Arm_Solve_IK()
     if (up_mode == MODE_HIGH)
     {
         target_angle_up = UP_ANGLE;
-        end_level_length = END_ARM_LENGTH + cos(UP_ANGLE) * UP_FIXED_HIGH;
     }
     else if (up_mode == MODE_NOMAL)
     {
         target_angle_up = 0.0f;
-        end_level_length = END_ARM_LENGTH + UP_FIXED_HIGH;
     }
     else if (up_mode == MODE_LOW)
     {
         target_angle_up = -DOWN_ANGLE;
-        end_level_length = END_ARM_LENGTH + cos(DOWN_ANGLE) * UP_FIXED_HIGH;
     }
+
+    float current_planned_up_angle = slope_dm.Get_Out();
+    end_level_length = END_ARM_LENGTH + cosf(current_planned_up_angle) * UP_FIXED_HIGH;
 
     // 计算斜边
     float center_sq = (target_x - end_level_length) * (target_x - end_level_length) + target_y * target_y;
@@ -623,96 +623,83 @@ void Class_Arm_Control::Arm_Drive_Motors()
     Math_Constrain(&target_angle_end, -120.0f * DEG_TO_RAD, 120.0f * DEG_TO_RAD);
     Math_Constrain(&target_angle_up, -65.0f * DEG_TO_RAD, 40.0f * DEG_TO_RAD);
 
-    //设置电机目标值
-    if (flag_slope_en)
+    // 三次多项式输入目标角度并计算
+    motor_dm[0].Set_Control_Angle(target_angle_upper);
+    motor_dm[1].Set_Control_Angle(target_angle_fore);
+    motor_dm[2].Set_Control_Angle(target_angle_end);
+
+    // 斜坡规划
+    slope_dm.Set_Target(target_angle_up);
+}
+
+/**
+ * 笛卡尔空间直线发车函数
+ */
+void Class_Arm_Control::Set_Cartesian_Target(float End_Pos_x, float End_Pos_y, float T)
+{
+    static float last_target_x, last_target_y;
+
+    if (Math_Abs(End_Pos_x - last_target_x) < 10.0f && Math_Abs(End_Pos_y - last_target_y) < 10.0f)
     {
-        slope_dm[0].Set_Target(target_angle_upper);
-        slope_dm[1].Set_Target(target_angle_fore);
-        slope_dm[2].Set_Target(target_angle_end);
-        slope_dm[3].Set_Target(target_angle_up);
+        return;
     }
-    else
-    {
-        slope_dm[0].Set_Target(motor_dm[0].Get_Now_Angle());
-        slope_dm[1].Set_Target(motor_dm[1].Get_Now_Angle());
-        slope_dm[2].Set_Target(motor_dm[2].Get_Now_Angle());
-        slope_dm[3].Set_Target(motor_dm[3].Get_Now_Angle());
-    }
+
+    // 更新目标记录
+    last_target_x = End_Pos_x;
+    last_target_y = End_Pos_y;
+
+    // 设置目标值
+    planner_x.Set_Current_Pos(current_x);
+    planner_y.Set_Current_Pos(current_y);
+    planner_x.Set_Target(End_Pos_x, 0.0f, T);
+    planner_y.Set_Target(End_Pos_y, 0.0f, T);
 }
 
 void Class_Arm_Control::TIM_5ms_PeriodElapsedCallback()
 {
-    // 路径规划xy斜坡计算
-    slope_x.Set_Now_Real(current_x);
-    slope_y.Set_Now_Real(current_y);
-    slope_x.TIM_Calculate_PeriodElapsedCallback();
-    slope_y.TIM_Calculate_PeriodElapsedCallback();
+    if (init_finished)
+    {
+        // 笛卡尔空间路径规划
+        planner_x.TIM_CubicPlanner_PeriodElapsedCallback(0.005f);
+        planner_y.TIM_CubicPlanner_PeriodElapsedCallback(0.005f);
 
-    // 电机输出目标角度逆解算
-    target_x = slope_x.Get_Out();
-    target_y = slope_y.Get_Out();
-    Arm_Solve_IK();
-    Arm_Drive_Motors();
+        // 电机输出目标角度计算
+        target_x = planner_x.Get_Out_Pos();
+        target_y = planner_y.Get_Out_Pos();
+        Arm_Solve_IK();
+        Arm_Solve_FK();
+        Arm_Drive_Motors();
 
-    // 电机输出斜坡计算
-    slope_3508.Set_Now_Real(motor_3508.Get_Now_Angle());
-    slope_dm[0].Set_Now_Real(motor_dm[0].Get_Now_Angle());
-    slope_dm[1].Set_Now_Real(motor_dm[1].Get_Now_Angle());
-    slope_dm[2].Set_Now_Real(motor_dm[2].Get_Now_Angle());
-    slope_dm[3].Set_Now_Real(motor_dm[3].Get_Now_Angle());
-
-    slope_3508.TIM_Calculate_PeriodElapsedCallback();
-    slope_dm[0].TIM_Calculate_PeriodElapsedCallback();
-    slope_dm[1].TIM_Calculate_PeriodElapsedCallback();
-    slope_dm[2].TIM_Calculate_PeriodElapsedCallback();
-    slope_dm[3].TIM_Calculate_PeriodElapsedCallback();
+        // 电机输出斜坡计算
+        slope_3508.Set_Now_Real(motor_3508.Get_Now_Angle());
+        slope_3508.TIM_Calculate_PeriodElapsedCallback();
+        slope_dm.Set_Now_Real(motor_dm[3].Get_Now_Angle());
+        slope_dm.TIM_Calculate_PeriodElapsedCallback();
+    }
 }
 
 void Class_Arm_Control::TIM_1ms_PeriodElapsedCallback()
 {
-    // 力矩PID 更新实际值
-    torque_PID[0].Set_Now(motor_dm[0].Get_Now_Angle());
-    torque_PID[1].Set_Now(motor_dm[1].Get_Now_Angle());
-    torque_PID[2].Set_Now(motor_dm[2].Get_Now_Angle());
-    torque_PID[3].Set_Now(motor_dm[3].Get_Now_Angle());
+    if (init_finished)
+    {
+        // 末端电机力矩PID
+        torque_PID.Set_Now(motor_dm[3].Get_Now_Angle()); // 更新实际值
+        torque_PID.Set_Target(slope_dm.Get_Out()); // 目标值输出给力矩
+        torque_PID.TIM_Calculate_PeriodElapsedCallback(); // 计算力矩环输出
+        motor_dm[3].Set_Control_Torque(torque_PID.Get_Out()); // 输出给电机力矩
+        motor_dm[3].Set_Control_Angle(slope_dm.Get_Out()); // 输出给目标位置
 
-    // 力矩PID 目标值输出给力矩
-    torque_PID[0].Set_Target(slope_dm[0].Get_Out());
-    torque_PID[1].Set_Target(slope_dm[1].Get_Out());
-    torque_PID[2].Set_Target(slope_dm[2].Get_Out());
-    torque_PID[3].Set_Target(slope_dm[3].Get_Out());
+        // 大疆斜坡输出
+        motor_3508.Set_Target_Angle(slope_3508.Get_Out());
+        motor_3508.TIM_Calculate_PeriodElapsedCallback();
 
-    // 力矩PID 计算力矩环输出
-    torque_PID[0].TIM_Calculate_PeriodElapsedCallback();
-    torque_PID[1].TIM_Calculate_PeriodElapsedCallback();
-    torque_PID[2].TIM_Calculate_PeriodElapsedCallback();
-    torque_PID[3].TIM_Calculate_PeriodElapsedCallback();
+        //TIM定时器中断发送回调函数
+        TIM_1ms_FDCAN_PeriodElapsedCallback();
 
-    // 力矩PID 输出给电机力矩
-    motor_dm[0].Set_Control_Torque(torque_PID[0].Get_Out());
-    motor_dm[1].Set_Control_Torque(torque_PID[1].Get_Out());
-    motor_dm[2].Set_Control_Torque(torque_PID[2].Get_Out());
-    motor_dm[3].Set_Control_Torque(torque_PID[3].Get_Out());
-
-    // 斜坡输出给位置
-    motor_dm[0].Set_Control_Angle(slope_dm[0].Get_Out());
-    motor_dm[1].Set_Control_Angle(slope_dm[1].Get_Out());
-    motor_dm[2].Set_Control_Angle(slope_dm[2].Get_Out());
-    motor_dm[3].Set_Control_Angle(slope_dm[3].Get_Out());
-
-    // 大疆斜坡输出
-    motor_3508.Set_Target_Angle(slope_3508.Get_Out());
-    motor_3508.TIM_Calculate_PeriodElapsedCallback();
-
-    //TIM定时器中断发送回调函数
-    TIM_1ms_FDCAN_PeriodElapsedCallback();
-
-    // 1ms 一次：把当前 Control_Omega 等目标值通过 CAN 发给达妙电机
-    motor_dm[0].TIM_Send_PeriodElapsedCallback();
-    motor_dm[1].TIM_Send_PeriodElapsedCallback();
-    motor_dm[2].TIM_Send_PeriodElapsedCallback();
-    motor_dm[3].TIM_Send_PeriodElapsedCallback();
-
-    // 实际xy位置解算
-    Arm_Solve_FK();
+        // 1ms 一次：把当前 Control_Omega 等目标值通过 CAN 发给达妙电机
+        motor_dm[0].TIM_Send_PeriodElapsedCallback();
+        motor_dm[1].TIM_Send_PeriodElapsedCallback();
+        motor_dm[2].TIM_Send_PeriodElapsedCallback();
+        motor_dm[3].TIM_Send_PeriodElapsedCallback();
+    }
 }

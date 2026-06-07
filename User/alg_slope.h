@@ -48,6 +48,8 @@ public:
 
     inline float Get_Target();
 
+    inline void Reset_To(float init_value);
+
     void TIM_Calculate_PeriodElapsedCallback();
 
 protected:
@@ -140,6 +142,14 @@ inline void Class_Slope::Set_Target(float __Target)
 inline float Class_Slope::Get_Target()
 {
     return Target;
+}
+
+// 强制将斜坡的所有内部状态重置为指定值，用于上电瞬间的绝对对齐
+inline void Class_Slope::Reset_To(float init_value)
+{
+    Now_Planning = init_value;
+    Out = init_value;
+    Target = init_value;
 }
 
 #endif

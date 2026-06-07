@@ -108,31 +108,6 @@ void Task1ms_TIM5_Callback()
     {
         alive_mod100 = 0;
 
-        //开关1控制使能
-        if (VofaData[6])
-        {
-            flag_slope_en = 1;
-            motor_dm[0].FDCAN_Send_Enter();
-            motor_dm[1].FDCAN_Send_Enter();
-            motor_dm[2].FDCAN_Send_Enter();
-            motor_dm[3].FDCAN_Send_Enter();
-        }
-        else
-        {
-            flag_slope_en = 0;
-            motor_dm[0].FDCAN_Send_Exit();
-            motor_dm[1].FDCAN_Send_Exit();
-            motor_dm[2].FDCAN_Send_Exit();
-            motor_dm[3].FDCAN_Send_Exit();
-        }
-        // 开关2清零
-        if (VofaData[7])
-        {
-            motor_dm[0].FDCAN_Send_Save_Zero();
-            motor_dm[1].FDCAN_Send_Save_Zero();
-            motor_dm[2].FDCAN_Send_Save_Zero();
-            motor_dm[3].FDCAN_Send_Save_Zero();
-        }
         // 开关4控制气泵
         if (VofaData[9])
         {
@@ -194,7 +169,7 @@ void Task_Init()
     {
         //Arm_Zone3_Status = (Enum_Arm_Zone3_Status)Vofa_Slider3;
         //Next_Target_z = (Enum_Next_Target_z)Vofa_Slider3;
-        //flag_catch_begin = VofaData[8];
+        flag_catch_begin = VofaData[8];
         //Arm_Zone2_Status = (Enum_Arm_Zone2_Status)Vofa_Slider4;
         //打印电机旋转情况
         tempFloat[0] = Arm_Control.current_x; // 实际位置
@@ -202,16 +177,16 @@ void Task_Init()
         tempFloat[2] = Arm_Control.current_z;
         tempFloat[3] = motor_dm[0].Get_Now_Angle();
         tempFloat[4] = motor_dm[1].Get_Now_Angle();
-        tempFloat[5] = motor_dm[2].Get_Now_Angle();
-        tempFloat[6] = motor_dm[3].Get_Now_Angle();
+        tempFloat[5] = motor_3508.Get_Target_Angle();
+        tempFloat[6] = motor_3508.Get_Now_Angle();
         tempFloat[7] = Vision_Pos.Vision_Pos_x;
         tempFloat[8] = Vision_Pos.Vision_Pos_y;
         tempFloat[9] = Vision_Pos.Vision_Pos_z;
         tempFloat[10] = Arm_Control.Reality_Pos_x;
         tempFloat[11] =Arm_Control.Reality_Pos_y;
         tempFloat[12] =Arm_Control.Reality_Pos_z;
-        tempFloat[13] = Next_Target_z;
-        tempFloat[14] = flag_view;;
+        tempFloat[13] = Arm_Control.target_x;
+        tempFloat[14] = Arm_Control.target_y;;
 
 
         Vofa_Transmit(&huart1, 15);
