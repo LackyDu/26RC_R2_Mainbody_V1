@@ -29,13 +29,14 @@ uint8_t flag_catch_begin; // 机械臂开始吸取KFS
 uint8_t flag_catch_ready_over; // 机械臂准备位置完成
 uint8_t flag_receive_over;
 uint8_t flag_view;
+bool flag_kfs_pos[2] = {false, false}; // KFS所在位置 [0]表示机械臂吸盘 [1]表示右侧存放吸盘
 // 视觉接收坐标
 Vision_Pos_struct Vision_Pos;
 // 视觉坐标高度
 Enum_Next_Target_z Next_Target_z;
 //========================================================================
 
-/* 机械臂中断回调函数（主状态机） */
+/** 机械臂中断回调函数（主状态机） */
 void Class_Arm_Control::TIM_Task_PeriodElapsedCallback()
 {
     if (init_finished)
@@ -48,7 +49,7 @@ void Class_Arm_Control::TIM_Task_PeriodElapsedCallback()
     }
 }
 
-/*
+/**
  * 二级状态机：机械臂二区取KFS
  */
 void Class_Arm_Control::Task_Zone2()
@@ -62,9 +63,15 @@ void Class_Arm_Control::Task_Zone2()
     case ARM_ZONE2_READY:
         {
             Arm_Catch_Ready();
-            if (flag_catch_begin && flag_catch_ready_over)
+
+            // 手中没有KFS
+            if (!flag_kfs_pos[0])
             {
-                Arm_Zone2_Status = ARM_ZONE2_CATCH;
+                // 准备完成且视觉发送抓取信号
+                if (flag_catch_begin && flag_catch_ready_over)
+                {
+                    Arm_Zone2_Status = ARM_ZONE2_CATCH;
+                }
             }
             break;
         }
@@ -81,7 +88,15 @@ void Class_Arm_Control::Task_Zone2()
 
             if (Is_Sucked)
             {
-                Arm_Zone2_Status = ARM_ZONE2_RECEIVE;
+                flag_kfs_pos[0] = true;
+                if (!flag_kfs_pos[1])
+                {
+                    Arm_Zone2_Status = ARM_ZONE2_RECEIVE;
+                }
+                else if (flag_kfs_pos[1])
+                {
+                    Arm_Zone2_Status = ARM_ZONE2_HOLD;
+                }
             }
             break;
         }
@@ -90,14 +105,21 @@ void Class_Arm_Control::Task_Zone2()
             Arm_Receive_KFS();
             if (flag_receive_over == 1)
             {
+                flag_kfs_pos[0] = false;
+                flag_kfs_pos[1] = true;
                 Arm_Zone2_Status = ARM_ZONE2_READY;
             }
+            break;
+        }
+    case ARM_ZONE2_HOLD:
+        {
+            Arm_Holding_KFS();
             break;
         }
     }
 }
 
-/*
+/**
  * 二级状态机：机械臂三区存KFS
  */
 void Class_Arm_Control::Task_Zone3()
@@ -117,7 +139,7 @@ void Class_Arm_Control::Task_Zone3()
     }
 }
 
-/*
+/**
  * 三级状态机：机械臂置于准备位置
  */
 void Class_Arm_Control::Arm_Catch_Ready()
@@ -165,7 +187,7 @@ void Class_Arm_Control::Arm_Catch_Ready()
     Receive_Status = STEP_RECEIVE_LIFT;
 }
 
-/*
+/**
  * 三级状态机：机械臂吸取上一层（常规）KFS
  */
 void Class_Arm_Control::Arm_Catch_Nomal_KFS()
@@ -231,7 +253,7 @@ void Class_Arm_Control::Arm_Catch_Nomal_KFS()
     }
 }
 
-/*
+/**
  * 三级状态机：机械臂吸取下一层KFS
  */
 void Class_Arm_Control::Arm_Catch_Low_KFS()
@@ -318,7 +340,7 @@ void Class_Arm_Control::Arm_Catch_Low_KFS()
     }
 }
 
-/*
+/**
  * 三级状态机：机械臂回收KFS
  */
 void Class_Arm_Control::Arm_Receive_KFS()
@@ -356,7 +378,7 @@ void Class_Arm_Control::Arm_Receive_KFS()
         }
     case STEP_RECEIVEING_POS2:
         {
-            Set_Cartesian_Target(ARM_RECEIVE_POS2_X,ARM_RECEIVE_POS2_Y, ARM_RECEIVE_R_ANGLE, 1.0f);
+            Set_Cartesian_Target(ARM_RECEIVE_POS2_X,ARM_RECEIVE_POS2_Y, ARM_RECEIVE_R_ANGLE, 2.0f);
             // 等待 XY 到位
             if (Math_Abs(ARM_RECEIVE_POS2_X - current_x) < ARRIVED_DISTANCE && Math_Abs(ARM_RECEIVE_POS2_Y - current_y) < ARRIVED_DISTANCE)
             {
@@ -414,7 +436,23 @@ void Class_Arm_Control::Arm_Receive_KFS()
     }
 }
 
-/*
+/**
+ * 三级状态机：机械臂持KFS
+ */
+void Class_Arm_Control::Arm_Holding_KFS()
+{
+    // 选择末端模式
+    up_mode = MODE_NOMAL;
+
+    slope_3508.Set_Target(-(ARM_HOLD_Z - end_level_height) / PULLEY_R / 2.0f);
+
+    if (Math_Abs(current_z - ARM_HOLD_Z) < SAFE_DSI_TO_UP)
+    {
+        Set_Cartesian_Target(ARM_HOLD_X,ARM_HOLD_Y, 0.0f, 1.5f);
+    }
+}
+
+/**
  * 三级状态机：机械臂置于准备位置
  */
 void Class_Arm_Control::Arm_Put_Ready()
@@ -430,7 +468,7 @@ void Class_Arm_Control::Arm_Put_Ready()
     Arm_Put_Status = STEP_PUT_RISING;
 }
 
-/*
+/**
  * 三级状态机：机械臂放置KFS
  */
 void Class_Arm_Control::Arm_Put_KFS()
@@ -511,7 +549,7 @@ void Class_Arm_Control::Arm_Put_KFS()
 }
 
 
-/*
+/**
  * 坐标变换，将视觉发来相对于机械臂末端的相对坐标映射为全平面的绝对坐标
  */
 void Class_Arm_Control::Set_Relative_To_Reality()
@@ -539,9 +577,9 @@ void Class_Arm_Control::Init()
 
     motor_dm[0].Set_K_P(300.0f);
     motor_dm[0].Set_K_D(2.0f);
-    motor_dm[1].Set_K_P(100.0f);
+    motor_dm[1].Set_K_P(150.0f);
     motor_dm[1].Set_K_D(2.0f);
-    motor_dm[2].Set_K_P(70.0f);
+    motor_dm[2].Set_K_P(80.0f);
     motor_dm[2].Set_K_D(1.5f);
     motor_dm[3].Set_K_P(80.0f);
     motor_dm[3].Set_K_D(1.5f);

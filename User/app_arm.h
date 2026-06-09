@@ -56,6 +56,11 @@ extern uint8_t flag_view;
 #define ARM_RECEIVE_POS4_X 250.0f
 #define ARM_RECEIVE_POS4_Y 450.0f
 
+/* 机械臂抓持位置 */
+#define ARM_HOLD_X 400.0f
+#define ARM_HOLD_Y 200.0f
+#define ARM_HOLD_Z 500.0f
+
 /* 路径安全距离限幅 */
 #define SAFE_DSI_TO_UP 100.0f
 #define ARM_SAFE_X 600.0f
@@ -100,9 +105,10 @@ extern Enum_Arm_Work_Directions Arm_Work_Directions;
 /* 二级子状态：机械臂二区工作状态定义 */
 enum Enum_Arm_Zone2_Status
 {
-    ARM_ZONE2_READY,
-    ARM_ZONE2_CATCH,
-    ARM_ZONE2_RECEIVE,
+    ARM_ZONE2_READY, // 准备抓
+    ARM_ZONE2_CATCH, // 抓取KFS
+    ARM_ZONE2_RECEIVE, // 存KFS
+    ARM_ZONE2_HOLD, // 持KFS
 };
 
 extern Enum_Arm_Zone2_Status Arm_Zone2_Status;
@@ -153,7 +159,7 @@ enum Enum_Receive_Status
     STEP_RECEIVE_LIFT = 0, // Z轴单独升高
     STEP_RECEIVEING_POS1, // XY轴准备外翻
     STEP_RECEIVEING_POS2, // XY轴外翻
-    STEP_RECEIVEING_POS3,  // XY轴存放
+    STEP_RECEIVEING_POS3, // XY轴存放
     STEP_RECEIVE_RELEASE, // 松开吸盘，开启吹气
     STEP_RECEIVE_BLOWING, // 吹气计时中
     STEP_RECEIVEING_POS4, // XY轴回收
@@ -188,6 +194,7 @@ public:
     void Arm_Catch_Low_KFS();
     void Arm_Catch_Ready();
     void Arm_Receive_KFS();
+    void Arm_Holding_KFS();
     //------------------三区存KFS----------------------
     void Arm_Put_Ready();
     void Arm_Put_KFS();

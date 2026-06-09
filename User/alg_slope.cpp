@@ -53,6 +53,7 @@ void Class_Slope::TIM_Calculate_PeriodElapsedCallback()
             // 正值加速
             if (Math_Abs(Now_Planning - Target) > Increase_Value)
             {
+
                 Out += Increase_Value;
             }
             else
