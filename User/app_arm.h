@@ -24,12 +24,15 @@ extern uint8_t flag_view;
 #define SUCKER_LENGTH 24.0f                 // 末端水平电机到吸盘中心固定高度
 #define PULLEY_R   14.32f                   // 3508同步带轮半径
 
+/* 到位判断距离 */
+#define ARRIVED_DISTANCE 15.0f
+
 /* 机械臂末端角度 */
 #define UP_ANGLE    40.0f * DEG_TO_RAD       // 末端电机向上最大角度
 #define DOWN_ANGLE    60.0f * DEG_TO_RAD     // 末端电机向下最大角度
 
 /* 机械臂准备位置 */
-#define ARM_READY_X 330.0f
+#define ARM_READY_X 380.0f
 #define ARM_READY_Y 200.0f
 #define ARM_READY_NEG200_Z 50.0f
 #define ARM_READY_0_Z 50.0f
@@ -41,14 +44,15 @@ extern uint8_t flag_view;
 #define ARM_BLIND_Y 200.0f
 
 /* 机械臂存放位置 */
-#define ARM_RECEIVE_Z 620.0f
+#define ARM_RECEIVE_R_ANGLE 88.0f * DEG_TO_RAD
+#define ARM_RECEIVE_Z 630.0f
 
 #define ARM_RECEIVE_POS1_X 550.0f
 #define ARM_RECEIVE_POS1_Y 450.0f
 #define ARM_RECEIVE_POS2_X 250.0f
 #define ARM_RECEIVE_POS2_Y 700.0f
 #define ARM_RECEIVE_POS3_X 250.0f
-#define ARM_RECEIVE_POS3_Y 535.0f
+#define ARM_RECEIVE_POS3_Y 548.0f
 #define ARM_RECEIVE_POS4_X 250.0f
 #define ARM_RECEIVE_POS4_Y 450.0f
 
@@ -69,7 +73,6 @@ extern uint8_t flag_view;
 #define Pump_Suck_KFS HAL_GPIO_WritePin(GPIOC, GPIO_PIN_11, GPIO_PIN_SET)
 #define Pump_Release_KFS HAL_GPIO_WritePin(GPIOC, GPIO_PIN_11, GPIO_PIN_RESET)
 // 吹气
-
 #define Blow_Enable HAL_GPIO_WritePin(GPIOC, GPIO_PIN_12, GPIO_PIN_SET)
 #define Blow_Disable HAL_GPIO_WritePin(GPIOC, GPIO_PIN_12, GPIO_PIN_RESET)
 // 气压计判断吸住
@@ -160,30 +163,6 @@ enum Enum_Receive_Status
 class Class_Arm_Control
 {
 public:
-    float target_angle_upper = 0.0f;
-    float target_angle_fore = 0.0f;
-    float target_angle_end = 0.0f;
-    float target_angle_up = 0.0f;
-    // KFS实际高度
-    float Reality_Pos_x = 0.0f;
-    float Reality_Pos_y = 0.0f;
-    float Reality_Pos_z = 0.0f;
-
-    // 末端载摄像头电机实际坐标
-    float current_camera_x = 0.0f;
-    float current_camera_y = 0.0f;
-    // 竖直方向高度差
-    float delta_z = 0.0f;
-
-    // 逆解算：吸盘目标位置→电机目标角度
-    float target_x = 0.0f;
-    float target_y = 0.0f;
-    float target_z = 0.0f;
-
-    float current_x = 0.0f;
-    float current_y = 0.0f;
-    float current_z = 0.0f;
-
     void Init();
     // 解算当前坐标
     void Arm_Solve_IK();
@@ -224,11 +203,37 @@ private:
     // 末端竖直方向高度
     float end_level_height = 0.0f;
 
+    // 逆解算：吸盘目标位置→电机目标角度
+    float target_angle_upper = 0.0f;
+    float target_angle_fore = 0.0f;
+    float target_angle_end = 0.0f;
+    float target_angle_up = 0.0f;
+
+    float target_x = 0.0f;
+    float target_y = 0.0f;
+    float target_z = 0.0f;
+
     // 正解算：电机实际角度→吸盘实际坐标
     float current_angle_upper = 0.0f;
     float current_angle_fore = 0.0f;
     float current_angle_end = 0.0f;
     float current_angle_up = 0.0f;
+
+    // 手腕（摄像头）电机实际坐标
+    float current_wrist_x = 0.0f;
+    float current_wrist_y = 0.0f;
+
+    // 吸盘正方向朝向角度
+    float current_angel_cup = 0.0f;
+
+    float current_x = 0.0f;
+    float current_y = 0.0f;
+    float current_z = 0.0f;
+
+    // 视觉坐标变换：KFS实际位置
+    float Reality_Pos_x = 0.0f;
+    float Reality_Pos_y = 0.0f;
+    float Reality_Pos_z = 0.0f;
 };
 
 

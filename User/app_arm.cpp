@@ -150,7 +150,7 @@ void Class_Arm_Control::Arm_Catch_Ready()
     Pump_Release_KFS;
 
     // 等待到位
-    if (Math_Abs(current_z - target_ready_z) < 10.0f && !planner_x.Is_active() && !planner_y.Is_active())
+    if (Math_Abs(current_x - ARM_READY_X) < ARRIVED_DISTANCE && Math_Abs(current_y - ARM_READY_Y) < ARRIVED_DISTANCE && Math_Abs(current_z - target_ready_z) < ARRIVED_DISTANCE)
     {
         flag_catch_ready_over = 1;
     }
@@ -248,7 +248,7 @@ void Class_Arm_Control::Arm_Catch_Low_KFS()
             // 末端置于x轴的安全位置
             Set_Cartesian_Target(ARM_SAFE_X,ARM_READY_Y, 0.0f, 2.0f);
 
-            if (Math_Abs(current_x - ARM_SAFE_X) < 10.0f)
+            if (Math_Abs(current_x - ARM_SAFE_X) < ARRIVED_DISTANCE)
             {
                 Catch_Low_Status = STEP_LOW_CATCH_LOWER;
             }
@@ -348,7 +348,7 @@ void Class_Arm_Control::Arm_Receive_KFS()
         {
             Set_Cartesian_Target(ARM_RECEIVE_POS1_X,ARM_RECEIVE_POS1_Y, 0.0f, 2.0f);
             // 等待 XYZ 到位
-            if (Math_Abs(ARM_RECEIVE_POS1_X - current_x) < 10.0f && Math_Abs(ARM_RECEIVE_POS1_Y - current_y) < 10.0f && Math_Abs(ARM_RECEIVE_Z - current_z) < 10.0f)
+            if (Math_Abs(ARM_RECEIVE_POS1_X - current_x) < ARRIVED_DISTANCE && Math_Abs(ARM_RECEIVE_POS1_Y - current_y) < ARRIVED_DISTANCE && Math_Abs(ARM_RECEIVE_Z - current_z) < ARRIVED_DISTANCE)
             {
                 Receive_Status = STEP_RECEIVEING_POS2;
             }
@@ -356,9 +356,9 @@ void Class_Arm_Control::Arm_Receive_KFS()
         }
     case STEP_RECEIVEING_POS2:
         {
-            Set_Cartesian_Target(ARM_RECEIVE_POS2_X,ARM_RECEIVE_POS2_Y, 90.0f, 1.0f);
+            Set_Cartesian_Target(ARM_RECEIVE_POS2_X,ARM_RECEIVE_POS2_Y, ARM_RECEIVE_R_ANGLE, 1.0f);
             // 等待 XY 到位
-            if (Math_Abs(ARM_RECEIVE_POS2_X - current_x) < 10.0f && Math_Abs(ARM_RECEIVE_POS2_Y - current_y) < 10.0f)
+            if (Math_Abs(ARM_RECEIVE_POS2_X - current_x) < ARRIVED_DISTANCE && Math_Abs(ARM_RECEIVE_POS2_Y - current_y) < ARRIVED_DISTANCE)
             {
                 Receive_Status = STEP_RECEIVEING_POS3;
             }
@@ -366,9 +366,9 @@ void Class_Arm_Control::Arm_Receive_KFS()
         }
     case STEP_RECEIVEING_POS3:
         {
-            Set_Cartesian_Target(ARM_RECEIVE_POS3_X,ARM_RECEIVE_POS3_Y, 90.0f, 1.0f);
+            Set_Cartesian_Target(ARM_RECEIVE_POS3_X,ARM_RECEIVE_POS3_Y, ARM_RECEIVE_R_ANGLE, 1.5f);
             // 等待 XY 到位
-            if (Math_Abs(ARM_RECEIVE_POS3_X - current_x) < 10.0f && Math_Abs(ARM_RECEIVE_POS3_Y - current_y) < 10.0f)
+            if (Math_Abs(ARM_RECEIVE_POS3_X - current_x) < ARRIVED_DISTANCE && Math_Abs(ARM_RECEIVE_POS3_Y - current_y) < ARRIVED_DISTANCE)
             {
                 Receive_Status = STEP_RECEIVE_RELEASE;
             }
@@ -398,9 +398,9 @@ void Class_Arm_Control::Arm_Receive_KFS()
         }
     case STEP_RECEIVEING_POS4:
         {
-            Set_Cartesian_Target(ARM_RECEIVE_POS4_X,ARM_RECEIVE_POS4_Y, 90.0f, 1.0f);
+            Set_Cartesian_Target(ARM_RECEIVE_POS4_X,ARM_RECEIVE_POS4_Y, ARM_RECEIVE_R_ANGLE, 1.0f);
             // 等待 XY 到位
-            if (Math_Abs(ARM_RECEIVE_POS4_X - current_x) < 10.0f && Math_Abs(ARM_RECEIVE_POS4_Y - current_y) < 10.0f)
+            if (Math_Abs(ARM_RECEIVE_POS4_X - current_x) < ARRIVED_DISTANCE && Math_Abs(ARM_RECEIVE_POS4_Y - current_y) < ARRIVED_DISTANCE)
             {
                 Receive_Status = STEP_RECEIVE_OVER;
             }
@@ -447,7 +447,7 @@ void Class_Arm_Control::Arm_Put_KFS()
             Math_Constrain(&target_3508_angle, -32.0f, 0.0f);
             slope_3508.Set_Target(target_3508_angle);
 
-            if (Math_Abs(ARM_PUT_SECOND_Z - current_z) < 10.0f)
+            if (Math_Abs(ARM_PUT_SECOND_Z - current_z) < ARRIVED_DISTANCE)
             {
                 Arm_Put_Status = STEP_PUT_PUSH;
             }
@@ -456,7 +456,7 @@ void Class_Arm_Control::Arm_Put_KFS()
     case STEP_PUT_PUSH:
         {
             Set_Cartesian_Target(ARM_PUT_SECOND_X,ARM_PUT_SECOND_Y, 0.0f, 2.0f);
-            if (Math_Abs(ARM_PUT_SECOND_X - current_x) < 10.0f && Math_Abs(ARM_PUT_SECOND_Y - current_y) < 10.0f)
+            if (Math_Abs(ARM_PUT_SECOND_X - current_x) < ARRIVED_DISTANCE && Math_Abs(ARM_PUT_SECOND_Y - current_y) < ARRIVED_DISTANCE)
             {
                 Arm_Put_Status = STEP_PUT_RELEASE;
             }
@@ -488,7 +488,7 @@ void Class_Arm_Control::Arm_Put_KFS()
         {
             Set_Cartesian_Target(ARM_READY_X,ARM_READY_Y, 0.0f, 2.0f);
 
-            if (Math_Abs(ARM_READY_X - current_x) < 10.0f && Math_Abs(ARM_READY_Y - current_y) < 10.0f)
+            if (Math_Abs(ARM_READY_X - current_x) < ARRIVED_DISTANCE && Math_Abs(ARM_READY_Y - current_y) < ARRIVED_DISTANCE)
             {
                 Arm_Put_Status = STEP_PULL_DOWN;
             }
@@ -517,8 +517,8 @@ void Class_Arm_Control::Arm_Put_KFS()
 void Class_Arm_Control::Set_Relative_To_Reality()
 {
     Reality_Pos_z = current_z + Vision_Pos.Vision_Pos_z;
-    Reality_Pos_x = current_camera_x + Vision_Pos.Vision_Pos_y;
-    Reality_Pos_y = current_camera_y - Vision_Pos.Vision_Pos_x;
+    Reality_Pos_x = current_wrist_x + Vision_Pos.Vision_Pos_y;
+    Reality_Pos_y = current_wrist_y - Vision_Pos.Vision_Pos_x;
 }
 
 //========================================================================
@@ -548,7 +548,7 @@ void Class_Arm_Control::Init()
 
     // 末端电机 力矩PID+斜坡
     torque_PID.Init(60.0f, 0.0f, 0.0f, 0.0f, 2.0f, 2.0f, 0.001f, 0.005f);
-    slope_3508.Init(0.02f, 0.02, Slope_First_TARGET);
+    slope_3508.Init(0.04f, 0.04, Slope_First_TARGET);
     slope_dm.Init(0.005f, 0.005f, Slope_First_REAL);
 
     motor_dm[0].FDCAN_Send_Enter();
@@ -579,7 +579,7 @@ void Class_Arm_Control::Arm_Solve_IK()
     float current_planned_up_angle = slope_dm.Get_Out();
     end_level_length = END_ARM_LENGTH + cosf(current_planned_up_angle) * UP_FIXED_HIGH;
 
-    // =================连续姿态腕点分离=================
+    // =================手腕电机角度+末端长度 反推手腕位置=================
     float planned_gamma = planner_gamma.Get_Out_Pos();
     float wrist_x = target_x - cosf(planned_gamma) * end_level_length;
     float wrist_y = target_y - sinf(planned_gamma) * end_level_length;
@@ -626,25 +626,26 @@ void Class_Arm_Control::Arm_Solve_FK()
     current_angle_up = motor_dm[3].Get_Now_Angle(); // 俯仰
 
     // 独立计算Z轴
-    // 根据俯仰角度直接计算高度偏移
     end_level_height = sinf(current_angle_up) * UP_FIXED_HIGH - SUCKER_LENGTH;
     current_z = end_level_height - motor_3508.Get_Now_Angle() * PULLEY_R * 2.0f;
 
     // 末端水平投影
     float L_horiz = END_ARM_LENGTH + cosf(current_angle_up) * UP_FIXED_HIGH;
 
-    // 向量累加
+    // 电机朝向角度累加
     float alpha = current_angle_upper;
     float beta = alpha + current_angle_fore;
-    float gamma = beta + current_angle_end;
 
-    // 坐标投影累加
-    current_camera_x = UPPER_ARM_LENGTH * cosf(alpha) + FORE_ARM_LENGTH * cosf(beta);
-    current_camera_y = UPPER_ARM_LENGTH * sinf(alpha) + FORE_ARM_LENGTH * sinf(beta);
+    // 手腕电机实际坐标
+    current_wrist_x = UPPER_ARM_LENGTH * cosf(alpha) + FORE_ARM_LENGTH * cosf(beta);
+    current_wrist_y = UPPER_ARM_LENGTH * sinf(alpha) + FORE_ARM_LENGTH * sinf(beta);
+
+    // 吸盘朝向角度
+    current_angel_cup = current_angle_upper + current_angle_fore + current_angle_end;
 
     // 吸盘实际坐标
-    current_x = current_camera_x + L_horiz * cosf(gamma);
-    current_y = current_camera_y + L_horiz * sinf(gamma);
+    current_x = current_wrist_x + L_horiz * cosf(current_angel_cup);
+    current_y = current_wrist_y + L_horiz * sinf(current_angel_cup);
 }
 
 void Class_Arm_Control::Arm_Drive_Motors()
@@ -681,16 +682,14 @@ void Class_Arm_Control::Set_Cartesian_Target(float End_Pos_x, float End_Pos_y, f
     last_target_y = End_Pos_y;
     last_target_gamma = End_Gamma;
 
-    float current_gamma = current_angle_upper + current_angle_fore + current_angle_end;
-
     // 设置目标值
     planner_x.Set_Current_Pos(current_x);
     planner_y.Set_Current_Pos(current_y);
-    planner_gamma.Set_Current_Pos(current_gamma);
+    planner_gamma.Set_Current_Pos(current_angel_cup);
 
     planner_x.Set_Target(End_Pos_x, 0.0f, T);
     planner_y.Set_Target(End_Pos_y, 0.0f, T);
-    planner_gamma.Set_Target(End_Gamma * DEG_TO_RAD, 0.0f, T);
+    planner_gamma.Set_Target(End_Gamma, 0.0f, T);
 }
 
 void Class_Arm_Control::TIM_5ms_PeriodElapsedCallback()

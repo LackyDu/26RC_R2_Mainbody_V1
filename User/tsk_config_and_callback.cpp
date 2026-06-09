@@ -107,7 +107,14 @@ void Task1ms_TIM5_Callback()
     if (alive_mod100 == 100)
     {
         alive_mod100 = 0;
-
+        // 开关2清零
+        if (VofaData[7])
+        {
+            motor_dm[0].FDCAN_Send_Save_Zero();
+            motor_dm[1].FDCAN_Send_Save_Zero();
+            motor_dm[2].FDCAN_Send_Save_Zero();
+            motor_dm[3].FDCAN_Send_Save_Zero();
+        }
         // 开关4控制气泵
         if (VofaData[9])
         {
@@ -172,24 +179,18 @@ void Task_Init()
         flag_catch_begin = VofaData[8];
         //Arm_Zone2_Status = (Enum_Arm_Zone2_Status)Vofa_Slider4;
         //打印电机旋转情况
-        tempFloat[0] = Arm_Control.current_x; // 实际位置
-        tempFloat[1] = Arm_Control.current_y;
-        tempFloat[2] = Arm_Control.current_z;
+        tempFloat[0] = Arm_Control.Get_Now_Position_x(); // 实际位置
+        tempFloat[1] = Arm_Control.Get_Now_Position_y();
+        tempFloat[2] = Arm_Control.Get_Now_Position_z();
         tempFloat[3] = motor_dm[0].Get_Now_Angle();
         tempFloat[4] = motor_dm[1].Get_Now_Angle();
-        tempFloat[5] = motor_3508.Get_Target_Angle();
-        tempFloat[6] = motor_3508.Get_Now_Angle();
+        tempFloat[5] = motor_dm[2].Get_Now_Angle();
+        tempFloat[6] = motor_dm[3].Get_Now_Angle();
         tempFloat[7] = Vision_Pos.Vision_Pos_x;
         tempFloat[8] = Vision_Pos.Vision_Pos_y;
         tempFloat[9] = Vision_Pos.Vision_Pos_z;
-        tempFloat[10] = Arm_Control.Reality_Pos_x;
-        tempFloat[11] =Arm_Control.Reality_Pos_y;
-        tempFloat[12] =Arm_Control.Reality_Pos_z;
-        tempFloat[13] = Arm_Control.target_x;
-        tempFloat[14] = Arm_Control.target_y;;
 
-
-        Vofa_Transmit(&huart1, 15);
+        Vofa_Transmit(&huart1, 10);
     }
 }
 
