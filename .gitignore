@@ -1,0 +1,21 @@
+# 编译输出目录
+cmake-build-debug/
+build/
+
+# 自动生成的临时文件
+.mxproject
+*.o
+*.d
+*.elf
+*.hex
+*.bin
+*.map
+CMakeLists_template.txt
+
+# 链接脚本 (如果是CubeMX自动生成的)
+STM32H723VGTX_FLASH.ld
+STM32H723VGTX_RAM.ld
+
+# IDE 本地配置文件
+.idea/
+.vscode/

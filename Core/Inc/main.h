@@ -67,6 +67,16 @@ void Error_Handler(void);
 #define ACCEL_INT_GPIO_Port GPIOE
 #define GYRO_INT_Pin GPIO_PIN_12
 #define GYRO_INT_GPIO_Port GPIOE
+#define PAN_Pin GPIO_PIN_13
+#define PAN_GPIO_Port GPIOE
+#define DU_Pin GPIO_PIN_14
+#define DU_GPIO_Port GPIOE
+#define DUC10_Pin GPIO_PIN_10
+#define DUC10_GPIO_Port GPIOC
+#define DUC11_Pin GPIO_PIN_11
+#define DUC11_GPIO_Port GPIOC
+#define DUC12_Pin GPIO_PIN_12
+#define DUC12_GPIO_Port GPIOC
 
 /* USER CODE BEGIN Private defines */
 
