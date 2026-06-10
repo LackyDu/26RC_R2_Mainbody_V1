@@ -115,7 +115,7 @@ void Vision_UART7_Parse(uint8_t *data, uint16_t len)
                     vision_data.grab   = (int)(*(float*)(data_start + 8));
                     vision_data.judge  = (int)(*(float*)(data_start + 12));
                     vision_data.again  = (int)(*(float*)(data_start + 16));
-                    vision_data.weapon = (int)(*(float*)(data_start + 20));
+                    vision_data.updown = (int)(*(float*)(data_start + 20));
                     vision_data.diff   = (int)(*(float*)(data_start + 24));
                     vision_data.valid  = 1;
                 }
@@ -136,7 +136,7 @@ void UART7_Send_All_To_Vision(
     float grab,        // 抓取
     float judge_enable,// 判断
     float again,       // 再抓
-    float weapon,      // 武器
+    float updown,      // 武器
     float diff         // 差值
 )
 {
@@ -154,7 +154,7 @@ void UART7_Send_All_To_Vision(
     memcpy(tx_buf + 12, &grab,         4);  // 12~15
     memcpy(tx_buf + 16, &judge_enable, 4);  // 16~19
     memcpy(tx_buf + 20, &again,        4);  // 20~23
-    memcpy(tx_buf + 24, &weapon,       4);  // 24~27
+    memcpy(tx_buf + 24, &updown,       4);  // 24~27
     memcpy(tx_buf + 28, &diff,         4);  // 28~31
 
     // 帧尾 4字节（32~35）

@@ -15,7 +15,7 @@ typedef struct
     float grab;    // 0不抓 1抓
     float judge;   // 0不判断 1要判断
     float again;   // 0空 1重抓 2不重抓
-    float weapon;  // 0空 1上 2下
+    float updown;  // 0空 1上 2下
     float diff;    // 差值
     float valid;   // 数据有效标志
 

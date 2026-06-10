@@ -26,14 +26,13 @@ targets:
         - USE_HAL_DRIVER
         - STM32H723xx
       incList:
-        - .
         - Core/Inc
         - USB_DEVICE/App
         - USB_DEVICE/Target
         - Drivers/STM32H7xx_HAL_Driver/Inc
         - Drivers/STM32H7xx_HAL_Driver/Inc/Legacy
         - Middlewares/Third_Party/FreeRTOS/Source/include
-        - Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS
+        - Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2
         - Middlewares/Third_Party/FreeRTOS/Source/portable/GCC/ARM_CM4F
         - Middlewares/ST/STM32_USB_Device_Library/Core/Inc
         - Middlewares/ST/STM32_USB_Device_Library/Class/CDC/Inc
@@ -46,7 +45,6 @@ targets:
         - User/User_ALG
         - User/User_APP
         - User/User_DRV
-        - Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2
       libList: []
     excludeList: []
     settings: {}
@@ -118,7 +116,7 @@ targets:
         - Drivers/STM32H7xx_HAL_Driver/Inc
         - Drivers/STM32H7xx_HAL_Driver/Inc/Legacy
         - Middlewares/Third_Party/FreeRTOS/Source/include
-        - Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS
+        - Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2
         - Middlewares/Third_Party/FreeRTOS/Source/portable/GCC/ARM_CM4F
         - Middlewares/ST/STM32_USB_Device_Library/Core/Inc
         - Middlewares/ST/STM32_USB_Device_Library/Class/CDC/Inc
