@@ -2,6 +2,7 @@
 #define VISION_UART_H
 
 #include "stdint.h"
+#include "tsk_config_and_callback.h"
 
 #ifdef __cplusplus
 extern "C" {

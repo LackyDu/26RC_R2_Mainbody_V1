@@ -1,13 +1,15 @@
 #ifndef VISION_H
 #define VISION_H
 
-#define VISION_HEADER_1 0x0B
-#define VISION_HEADER_2 0x1C
-#define VISION_TAIL_1   0x1A
-#define VISION_TAIL_2   0x0C
+// 接收底盘帧头帧尾
+#define RX_HEADER 0x5A
+#define RX_TAIL   0xA5
+// 发送底盘帧头帧尾
+#define TX_HEADER 0x55
+#define TX_TAIL   0xAA
 //坐标系：向前x轴 向右y轴 向上z轴
-#include "main.h"
-#include "arm_math.h"
+
+#include "usart.h"
 #include "tsk_config_and_callback.h"
 
 typedef struct
@@ -30,7 +32,10 @@ extern Vision_Pos_struct Vision_Pos;
 extern enum Enum_Next_Target_z Next_Target_z;
 extern uint8_t flag_vision_receive;
 extern uint8_t flag_catch_begin;
+extern uint8_t flag_catch_over;
+extern uint8_t flag_zone;
+extern uint8_t chassis_cmd;
 
-void vision_get_data(uint8_t* buffer, uint8_t length); //视觉数据解码函数
-
+void get_chassis_data(uint8_t* buffer, uint8_t length); //视觉数据解码函数
+void transmit_chassis_data(); //视觉数据发送函数
 #endif

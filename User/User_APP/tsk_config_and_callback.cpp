@@ -30,6 +30,7 @@ extern "C" {
 #include "stdint.h"
 #include "arm_math.h"
 #include "cmsis_os.h"
+#include "vision.h"
 }
 
 /* Includes end ------------------------------------------------------------------*/
@@ -315,8 +316,6 @@ void Vofa_Transmit_Task(void* argument)
     {
 #ifdef DUUSE//杜在用
 
-        flag_catch_begin = VofaData[17];
-
         //打印电机旋转情况
         tempFloat[0] = R2.Arm_Control.Get_Now_Position_x(); // 实际位置
         tempFloat[1] = R2.Arm_Control.Get_Now_Position_y();
@@ -325,11 +324,14 @@ void Vofa_Transmit_Task(void* argument)
         tempFloat[4] = motor_dm[1].Get_Now_Angle();
         tempFloat[5] = motor_dm[2].Get_Now_Angle();
         tempFloat[6] = motor_dm[3].Get_Now_Angle();
-        tempFloat[7] = Vision_Pos.Vision_Pos_x;
-        tempFloat[8] = Vision_Pos.Vision_Pos_y;
-        tempFloat[9] = Vision_Pos.Vision_Pos_z;
+        tempFloat[7] = flag_zone;
+        // 收到的
+        tempFloat[8] = Next_Target_z;
+        tempFloat[9] = chassis_cmd;
+        // 发送的
+        tempFloat[10] = flag_catch_begin;
 
-        Vofa_Transmit(&huart1, 10);
+        Vofa_Transmit(&huart1, 11);
 
 #else
         //盘
@@ -431,15 +433,15 @@ void Vofa_Control_Task(void* argument)
             motor_dm[3].FDCAN_Send_Save_Zero();
         }
 
-        // 开关4控制气泵
-        if (VofaData[18])
-        {
-            Pump_Enable;
-        }
-        else
-        {
-            Pump_Disable;
-        }
+        // // 开关4控制气泵
+        // if (VofaData[18])
+        // {
+        //     Pump_Enable;
+        // }
+        // else
+        // {
+        //     Pump_Disable;
+        // }
         /*--------------------------code end--------------------------*/
         vTaskDelay(100);
     }

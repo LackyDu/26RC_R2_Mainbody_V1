@@ -269,7 +269,6 @@ static void UART1_Receive_Serve(uint8_t *buffer, uint8_t length)
 //UART10中断接收函数
 static void UART10_Receive_Serve(uint8_t *buffer, uint8_t length)
 {
-    vision_get_data(buffer, length);
-
+    get_chassis_data(buffer, length);
 }
 

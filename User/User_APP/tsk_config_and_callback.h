@@ -27,8 +27,8 @@ extern "C" {
 
     /*________________C++接口函数_______________*/
     void cpp_H7_HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim);
-    void cpp_get_remote_control_data(uint8_t *buffer, uint8_t length);
     void cpp_get_optical_module_data(uint8_t *buffer, uint8_t length);
+    void transmit_chassis_data();
     /*________________C++接口函数_______________*/
 
     /*________________任务函数_______________*/
@@ -46,6 +46,5 @@ extern "C" {
 #ifdef __cplusplus
 }
 #endif
-
 #endif
 

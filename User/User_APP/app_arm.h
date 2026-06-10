@@ -5,6 +5,7 @@
 #include "dvc_motor_dm_h7.h"
 #include "dvc_motor_dji_h7.h"
 #include "alg_CubicPlanner.h"
+#include "tsk_config_and_callback.h"
 #include "vision.h"
 #include <cmath>
 
@@ -14,7 +15,8 @@ extern Class_Motor_DJI_C620 motor_3508;
 extern Class_PID torque_PID;
 extern Class_Slope slope_3508;
 extern uint8_t flag_catch_begin;
-extern uint8_t flag_view;
+extern uint8_t flag_catch_over;
+extern uint8_t flag_zone;
 
 /* 机械臂物理尺寸定义 (单位: mm) */
 #define UPPER_ARM_LENGTH    316.3f          // 大臂长度
@@ -32,6 +34,7 @@ extern uint8_t flag_view;
 #define DOWN_ANGLE    60.0f * DEG_TO_RAD     // 末端电机向下最大角度
 
 /* 机械臂准备位置 */
+#define ARM_VIEW_Z 800.0f
 #define ARM_READY_X 380.0f
 #define ARM_READY_Y 200.0f
 #define ARM_READY_NEG200_Z 50.0f
@@ -186,6 +189,7 @@ public:
     // 主状态机
     void TIM_Task_PeriodElapsedCallback();
     // 二级状态机
+    void Task_Zone1();
     void Task_Zone2();
     void Task_Zone3();
     // 三级状态机

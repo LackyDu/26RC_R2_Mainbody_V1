@@ -27,8 +27,9 @@ Enum_Arm_Put_Status Arm_Put_Status; // 放置KFS任务状态
 uint8_t flag_vision_receive; // 视觉接收完成
 uint8_t flag_catch_begin; // 机械臂开始吸取KFS
 uint8_t flag_catch_ready_over; // 机械臂准备位置完成
+uint8_t flag_catch_over; // 机械臂吸取完成
 uint8_t flag_receive_over;
-uint8_t flag_view;
+uint8_t flag_zone = 1; // 任务区标志位
 bool flag_kfs_pos[2] = {false, false}; // KFS所在位置 [0]表示机械臂吸盘 [1]表示右侧存放吸盘
 // 视觉接收坐标
 Vision_Pos_struct Vision_Pos;
@@ -39,14 +40,36 @@ Enum_Next_Target_z Next_Target_z;
 /** 机械臂中断回调函数（主状态机） */
 void Class_Arm_Control::TIM_Task_PeriodElapsedCallback()
 {
+    // 给底盘发送数据
+    transmit_chassis_data();
+
     if (init_finished)
     {
-        // 二区任务
-        Task_Zone2();
-
-        // 三区任务
-        // Task_Zone3();
+        if (flag_zone == 1)
+        {
+            // 一区任务
+            Task_Zone1();
+        }
+        else if (flag_zone == 2)
+        {
+            // 二区任务
+            Task_Zone2();
+        }
+        else if (flag_zone == 3)
+        {
+            // 三区任务
+            Task_Zone3();
+        }
     }
+}
+
+void Class_Arm_Control::Task_Zone1()
+{
+    up_mode = MODE_NOMAL;
+    slope_3508.Set_Target(-(ARM_VIEW_Z - end_level_height) / PULLEY_R / 2.0f);
+    Set_Cartesian_Target(ARM_READY_X,ARM_READY_Y, 0.0f, 2.0f);
+    Pump_Disable;
+    Pump_Release_KFS;
 }
 
 /**
@@ -54,6 +77,9 @@ void Class_Arm_Control::TIM_Task_PeriodElapsedCallback()
  */
 void Class_Arm_Control::Task_Zone2()
 {
+    // 开气泵
+    Pump_Enable;
+
     // 坐标变换
     Set_Relative_To_Reality();
 
@@ -63,6 +89,9 @@ void Class_Arm_Control::Task_Zone2()
     case ARM_ZONE2_READY:
         {
             Arm_Catch_Ready();
+
+            // 复位抓取完成标志位
+            flag_catch_over = 0;
 
             // 手中没有KFS
             if (!flag_kfs_pos[0])
@@ -88,7 +117,13 @@ void Class_Arm_Control::Task_Zone2()
 
             if (Is_Sucked)
             {
+                // 修改KFS位置标志位
                 flag_kfs_pos[0] = true;
+
+                // 抓取成功
+                flag_catch_over = 1;
+
+                // 存放/保持逻辑
                 if (!flag_kfs_pos[1])
                 {
                     Arm_Zone2_Status = ARM_ZONE2_RECEIVE;
@@ -221,17 +256,17 @@ void Class_Arm_Control::Arm_Catch_Nomal_KFS()
                 View_Target_y += Reality_Pos_y;
                 View_Counter++;
 
-                if (View_Counter >= 20)
+                if (View_Counter >= 10)
                 {
                     View_Counter = 0;
-                    View_Target_x /= 20.0f;
-                    View_Target_y /= 20.0f;
+                    View_Target_x /= 10.0f;
+                    View_Target_y /= 10.0f;
 
                     Catch_Nomal_Status = STEP_NOMAL_CATCHING;
                 }
             }
 
-            if (HAL_GetTick() - View_start_tick > 5000)
+            if (HAL_GetTick() - View_start_tick > 3000)
             {
                 View_Counter = 0;
                 Catch_Nomal_Status = STEP_NOMAL_BLIND_CATCHING;
@@ -305,20 +340,18 @@ void Class_Arm_Control::Arm_Catch_Low_KFS()
                 View_Target_y += Reality_Pos_y;
                 View_Counter++;
 
-                if (View_Counter >= 20)
+                if (View_Counter >= 10)
                 {
                     View_Counter = 0;
-                    View_Target_x /= 20.0f;
-                    View_Target_y /= 20.0f;
-                    flag_view = 1;
+                    View_Target_x /= 10.0f;
+                    View_Target_y /= 10.0f;
 
                     Catch_Low_Status = STEP_LOW_CATCHING;
                 }
             }
 
-            if (HAL_GetTick() - View_start_tick > 5000)
+            if (HAL_GetTick() - View_start_tick > 3000)
             {
-                flag_view = 0;
                 View_Counter = 0;
                 Catch_Low_Status = STEP_LOW_BLIND_CATCHING;
             }

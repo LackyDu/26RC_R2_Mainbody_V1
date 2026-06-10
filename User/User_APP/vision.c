@@ -1,12 +1,48 @@
 #include "vision.h"
 
-void vision_get_data(uint8_t* buffer, uint8_t length)
+uint8_t chassis_cmd;
+
+void get_chassis_data(uint8_t* buffer, uint8_t length)
 {
-    if (length != 14) return; // 视觉数据帧固定长度为 13
-    if (buffer[0] != VISION_HEADER_1 || buffer[1] != VISION_HEADER_2 || buffer[12] != VISION_TAIL_1 || buffer[13] != VISION_TAIL_2) //帧头帧尾判断
+    if (length != 4) return; // 视觉数据帧固定长度为 4
+    if (buffer[0] != RX_HEADER || buffer[3] != RX_TAIL) //帧头帧尾判断
         return;
-    memcpy(&Vision_Pos, buffer + 2, 8);
-    Next_Target_z = (enum Enum_Next_Target_z)buffer[10];
-    flag_catch_begin = buffer[11];
-    flag_vision_receive = 1;
+
+    flag_zone = buffer[1];
+    chassis_cmd = buffer[2];
+    if (chassis_cmd == 0x25)
+    {
+        Next_Target_z = HEIGHT_200;
+        flag_catch_begin = 1;
+    }
+    else if (chassis_cmd == 0x26)
+    {
+        Next_Target_z = HEIGHT_400;
+        flag_catch_begin = 1;
+    }
+    else if (chassis_cmd == 0x27)
+    {
+        Next_Target_z = HEIGHT_NEG200;
+        flag_catch_begin = 1;
+    }
+    // flag_vision_receive = 1;
+}
+
+void transmit_chassis_data()
+{
+    uint8_t buffer[4];
+    buffer[0] = TX_HEADER;
+    buffer[1] = flag_catch_begin;
+    if (flag_catch_over)
+    {
+        buffer[2] = chassis_cmd;
+        flag_catch_begin = 0;
+    }
+    else
+    {
+        buffer[2] = 0x00;
+    }
+    buffer[3] = TX_TAIL;
+
+    HAL_UART_Transmit(&huart10, buffer, 4,0xff);
 }
