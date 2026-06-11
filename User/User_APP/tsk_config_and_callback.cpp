@@ -30,7 +30,7 @@ extern "C" {
 #include "stdint.h"
 #include "arm_math.h"
 #include "cmsis_os.h"
-#include "vision.h"
+#include "chassis_communication.h"
 }
 
 /* Includes end ------------------------------------------------------------------*/
@@ -329,7 +329,7 @@ void Vofa_Transmit_Task(void* argument)
         tempFloat[8] = Next_Target_z;
         tempFloat[9] = chassis_cmd;
         // 发送的
-        tempFloat[10] = flag_catch_begin;
+        tempFloat[10] = flag_put_ready_over;
 
         Vofa_Transmit(&huart1, 11);
 

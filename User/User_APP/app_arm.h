@@ -6,7 +6,7 @@
 #include "dvc_motor_dji_h7.h"
 #include "alg_CubicPlanner.h"
 #include "tsk_config_and_callback.h"
-#include "vision.h"
+#include "chassis_communication.h"
 #include <cmath>
 
 extern Class_Motor_DM_Normal motor_dm[4];
@@ -17,6 +17,7 @@ extern Class_Slope slope_3508;
 extern uint8_t flag_catch_begin;
 extern uint8_t flag_catch_over;
 extern uint8_t flag_zone;
+extern uint8_t flag_put_ready_over;
 
 /* 机械臂物理尺寸定义 (单位: mm) */
 #define UPPER_ARM_LENGTH    316.3f          // 大臂长度
@@ -48,7 +49,7 @@ extern uint8_t flag_zone;
 
 /* 机械臂存放位置 */
 #define ARM_RECEIVE_R_ANGLE 88.0f * DEG_TO_RAD
-#define ARM_RECEIVE_Z 630.0f
+#define ARM_RECEIVE_Z 620.0f
 
 #define ARM_RECEIVE_POS1_X 580.0f
 #define ARM_RECEIVE_POS1_Y 450.0f
@@ -121,19 +122,18 @@ enum Enum_Arm_Zone3_Status
 {
     ARM_ZONE3_READY,
     ARM_ZONE3_PUT,
+    ARM_ZONE3_GET,
 };
 
 extern Enum_Arm_Zone3_Status Arm_Zone3_Status;
 
 /* 三级子状态:放置KFS */
-enum Enum_Arm_Put_Status
+enum Enum_Put_Status
 {
-    STEP_PUT_RISING,
     STEP_PUT_PUSH,
     STEP_PUT_RELEASE,
     STEP_PUT_BLOWING,
     STEP_PUT_PULL,
-    STEP_PULL_DOWN,
     STEP_PUT_OVER,
 };
 
@@ -169,6 +169,16 @@ enum Enum_Receive_Status
     STEP_RECEIVE_OVER, // 任务完成
 };
 
+/* 三级子状态：取存的KFS任务定义 */
+enum Enum_Get_Status
+{
+    STEP_GET_POS1,
+    STEP_GET_POS2,
+    STEP_GET_POS3,
+    STEP_GET_POS4,
+    STEP_GET_OVER,
+};
+
 class Class_Arm_Control
 {
 public:
@@ -202,6 +212,7 @@ public:
     //------------------三区存KFS----------------------
     void Arm_Put_Ready();
     void Arm_Put_KFS();
+    void Arm_Get_KFS();
     //------------------------------------------------
 
     inline float Get_Now_Position_x();

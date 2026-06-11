@@ -22,13 +22,19 @@ Enum_Arm_Zone3_Status Arm_Zone3_Status; // 机械臂三区工作状态
 Enum_Catch_Low_Status Catch_Low_Status; // 吸取下一层KFS任务状态
 Enum_Catch_Nomal_Status Catch_Nomal_Status; // 吸取正常KFS任务状态
 Enum_Receive_Status Receive_Status; // 回收KFS任务状态
-Enum_Arm_Put_Status Arm_Put_Status; // 放置KFS任务状态
+Enum_Put_Status Arm_Put_Status; // 放置KFS任务状态
+Enum_Get_Status Arm_Get_Status; // 取回KFS任务状态
 // 标志位
 uint8_t flag_vision_receive; // 视觉接收完成
 uint8_t flag_catch_begin; // 机械臂开始吸取KFS
 uint8_t flag_catch_ready_over; // 机械臂准备位置完成
 uint8_t flag_catch_over; // 机械臂吸取完成
-uint8_t flag_receive_over;
+uint8_t flag_receive_over; // 机械臂回收完成
+
+uint8_t flag_put_begin; // 机械臂开始放置KFS
+uint8_t flag_put_ready_over; // 机械臂放置准备完成
+uint8_t flag_get_over; // 机械臂取存完成
+uint8_t flag_put_over;
 uint8_t flag_zone = 1; // 任务区标志位
 bool flag_kfs_pos[2] = {false, false}; // KFS所在位置 [0]表示机械臂吸盘 [1]表示右侧存放吸盘
 // 视觉接收坐标
@@ -66,7 +72,16 @@ void Class_Arm_Control::TIM_Task_PeriodElapsedCallback()
 void Class_Arm_Control::Task_Zone1()
 {
     up_mode = MODE_NOMAL;
-    slope_3508.Set_Target(-(ARM_VIEW_Z - end_level_height) / PULLEY_R / 2.0f);
+
+    // 0x15进入视觉观察高度
+    if (chassis_cmd==0x15)
+    {
+        slope_3508.Set_Target(-(ARM_VIEW_Z - end_level_height) / PULLEY_R / 2.0f);
+    }
+    else
+    {
+        slope_3508.Set_Target(-(ARM_READY_200_Z - end_level_height) / PULLEY_R / 2.0f);
+    }
     Set_Cartesian_Target(ARM_READY_X,ARM_READY_Y, 0.0f, 2.0f);
     Pump_Disable;
     Pump_Release_KFS;
@@ -94,13 +109,10 @@ void Class_Arm_Control::Task_Zone2()
             flag_catch_over = 0;
 
             // 手中没有KFS
-            if (!flag_kfs_pos[0])
+            // 准备完成且视觉发送抓取信号
+            if (!flag_kfs_pos[0] && flag_catch_begin && flag_catch_ready_over)
             {
-                // 准备完成且视觉发送抓取信号
-                if (flag_catch_begin && flag_catch_ready_over)
-                {
-                    Arm_Zone2_Status = ARM_ZONE2_CATCH;
-                }
+                Arm_Zone2_Status = ARM_ZONE2_CATCH;
             }
             break;
         }
@@ -138,7 +150,7 @@ void Class_Arm_Control::Task_Zone2()
     case ARM_ZONE2_RECEIVE:
         {
             Arm_Receive_KFS();
-            if (flag_receive_over == 1)
+            if (flag_receive_over)
             {
                 flag_kfs_pos[0] = false;
                 flag_kfs_pos[1] = true;
@@ -159,16 +171,47 @@ void Class_Arm_Control::Task_Zone2()
  */
 void Class_Arm_Control::Task_Zone3()
 {
+    // 开气泵
+    Pump_Enable;
+
     switch (Arm_Zone3_Status)
     {
     case ARM_ZONE3_READY:
         {
             Arm_Put_Ready();
+
+            // 复位抓取完成标志位
+            flag_put_over = 0;
+
+            if (flag_kfs_pos[0] && flag_put_begin && flag_put_ready_over)
+            {
+                Arm_Zone3_Status = ARM_ZONE3_PUT;
+            }
+            else if (!flag_kfs_pos[0] && flag_kfs_pos[1])
+            {
+                Arm_Zone3_Status = ARM_ZONE3_GET;
+            }
             break;
         }
     case ARM_ZONE3_PUT:
         {
             Arm_Put_KFS();
+            if (flag_put_over)
+            {
+                flag_kfs_pos[0] = false;
+                Arm_Zone3_Status = ARM_ZONE3_READY;
+            }
+            break;
+        }
+    case ARM_ZONE3_GET:
+        {
+            Arm_Get_KFS();
+            if (flag_get_over)
+            {
+                flag_kfs_pos[0] = true;
+                flag_kfs_pos[1] = false;
+                Arm_Zone3_Status = ARM_ZONE3_READY;
+            }
             break;
         }
     }
@@ -314,9 +357,9 @@ void Class_Arm_Control::Arm_Catch_Low_KFS()
     case STEP_LOW_CATCH_LOWER:
         {
             // 3508控制z轴降到底部
-            slope_3508.Set_Target(-2.0f); // 预留0.1容错
+            slope_3508.Set_Target(-1.0f); // 预留1.0容错
 
-            if (Math_Abs(motor_3508.Get_Now_Angle() + 2.0f) < 0.5f)
+            if (Math_Abs(motor_3508.Get_Now_Angle() + 1.0f) < 0.5f)
             {
                 Catch_Low_Status = STEP_LOW_CATCH_AIM;
                 View_start_tick = HAL_GetTick();
@@ -491,14 +534,25 @@ void Class_Arm_Control::Arm_Holding_KFS()
 void Class_Arm_Control::Arm_Put_Ready()
 {
     // 选择末端模式
-    up_mode = MODE_NOMAL;
+    up_mode = MODE_HIGH;
 
     Set_Cartesian_Target(ARM_READY_X,ARM_READY_Y, 0.0f, 2.0f);
-    slope_3508.Set_Target(-(ARM_RECEIVE_Z - end_level_height) / PULLEY_R / 2.0f);
+    slope_3508.Set_Target(-(ARM_PUT_SECOND_Z - end_level_height) / PULLEY_R / 2.0f);
     Pump_Suck_KFS;
 
+    // 等待到位
+    if (Math_Abs(current_x - ARM_READY_X) < ARRIVED_DISTANCE && Math_Abs(current_y - ARM_READY_Y) < ARRIVED_DISTANCE && Math_Abs(current_z - ARM_PUT_SECOND_Z) < ARRIVED_DISTANCE)
+    {
+        flag_put_ready_over = 1;
+    }
+    else
+    {
+        flag_put_ready_over = 0;
+    }
+
     // KFS状态机回到初始状态
-    Arm_Put_Status = STEP_PUT_RISING;
+    Arm_Put_Status = STEP_PUT_PUSH;
+    Arm_Get_Status = STEP_GET_POS1;
 }
 
 /**
@@ -511,19 +565,6 @@ void Class_Arm_Control::Arm_Put_KFS()
 
     switch (Arm_Put_Status)
     {
-    case STEP_PUT_RISING:
-        {
-            // 3508抬升
-            float target_3508_angle = -(ARM_PUT_SECOND_Z - end_level_height) / PULLEY_R / 2.0f;
-            Math_Constrain(&target_3508_angle, -32.0f, 0.0f);
-            slope_3508.Set_Target(target_3508_angle);
-
-            if (Math_Abs(ARM_PUT_SECOND_Z - current_z) < ARRIVED_DISTANCE)
-            {
-                Arm_Put_Status = STEP_PUT_PUSH;
-            }
-            break;
-        }
     case STEP_PUT_PUSH:
         {
             Set_Cartesian_Target(ARM_PUT_SECOND_X,ARM_PUT_SECOND_Y, 0.0f, 2.0f);
@@ -561,22 +602,74 @@ void Class_Arm_Control::Arm_Put_KFS()
 
             if (Math_Abs(ARM_READY_X - current_x) < ARRIVED_DISTANCE && Math_Abs(ARM_READY_Y - current_y) < ARRIVED_DISTANCE)
             {
-                Arm_Put_Status = STEP_PULL_DOWN;
-            }
-            break;
-        }
-    case STEP_PULL_DOWN:
-        {
-            slope_3508.Set_Target(-(ARM_RECEIVE_Z - end_level_height) / PULLEY_R / 2.0f);
-            if (Math_Abs(ARM_RECEIVE_Z - current_z) < 10.0f)
-            {
                 Arm_Put_Status = STEP_PUT_OVER;
             }
             break;
         }
     case STEP_PUT_OVER:
         {
+            flag_put_over = 1;
             break;
+        }
+    }
+}
+
+/**
+ * 三级状态机：取存放好的KFS
+ */
+void Class_Arm_Control::Arm_Get_KFS()
+{
+    // 选择末端模式
+    up_mode = MODE_NOMAL;
+
+    // z轴回收
+    slope_3508.Set_Target(-(ARM_RECEIVE_Z - end_level_height) / PULLEY_R / 2.0f);
+
+    switch (Arm_Get_Status)
+    {
+    case STEP_GET_POS1:
+        {
+            Set_Cartesian_Target(ARM_RECEIVE_POS4_X,ARM_RECEIVE_POS4_Y, ARM_RECEIVE_R_ANGLE, 2.0f);
+            // 等待 XY 到位
+            if (Math_Abs(ARM_RECEIVE_POS4_X - current_x) < ARRIVED_DISTANCE && Math_Abs(ARM_RECEIVE_POS4_Y - current_y) < ARRIVED_DISTANCE)
+            {
+                Arm_Get_Status = STEP_GET_POS2;
+            }
+            break;
+        }
+    case STEP_GET_POS2:
+        {
+            Set_Cartesian_Target(ARM_RECEIVE_POS3_X,ARM_RECEIVE_POS3_Y, ARM_RECEIVE_R_ANGLE, 1.0f);
+            // 等待 XY 到位
+            if (Math_Abs(ARM_RECEIVE_POS3_X - current_x) < ARRIVED_DISTANCE && Math_Abs(ARM_RECEIVE_POS3_Y - current_y) < ARRIVED_DISTANCE)
+            {
+                Arm_Get_Status = STEP_GET_POS3;
+            }
+            break;
+        }
+    case STEP_GET_POS3:
+        {
+            Set_Cartesian_Target(ARM_RECEIVE_POS2_X,ARM_RECEIVE_POS2_Y, ARM_RECEIVE_R_ANGLE, 1.5f);
+            // 等待 XY 到位
+            if (Math_Abs(ARM_RECEIVE_POS2_X - current_x) < ARRIVED_DISTANCE && Math_Abs(ARM_RECEIVE_POS2_Y - current_y) < ARRIVED_DISTANCE)
+            {
+                Arm_Get_Status = STEP_GET_POS4;
+            }
+            break;
+        }
+    case STEP_GET_POS4:
+        {
+            Set_Cartesian_Target(ARM_RECEIVE_POS1_X,ARM_RECEIVE_POS1_Y, 0.0f, 2.0f);
+            // 等待 XYZ 到位
+            if (Math_Abs(ARM_RECEIVE_POS1_X - current_x) < ARRIVED_DISTANCE && Math_Abs(ARM_RECEIVE_POS1_Y - current_y) < ARRIVED_DISTANCE && Math_Abs(ARM_RECEIVE_Z - current_z) < ARRIVED_DISTANCE)
+            {
+                Arm_Get_Status = STEP_GET_OVER;
+            }
+            break;
+        }
+    case STEP_GET_OVER:
+        {
+            flag_get_over = 1;
         }
     }
 }

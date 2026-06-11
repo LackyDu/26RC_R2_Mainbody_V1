@@ -34,7 +34,7 @@
 #include "string.h"
 #include "vofa.h"
 #include "tsk_config_and_callback.h"
-#include "vision.h"
+#include "chassis_communication.h"
 #include "vision_uart.h"
 #include <stdio.h>
 #include "core_cm7.h"   // 提供 SCB_InvalidateDCache_by_Addr 函数
