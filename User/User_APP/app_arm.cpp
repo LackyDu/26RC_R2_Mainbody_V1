@@ -47,7 +47,7 @@ Enum_Next_Target_z Next_Target_z;
 /** 机械臂中断回调函数（主状态机） */
 void Class_Arm_Control::TIM_Task_PeriodElapsedCallback()
 {
-    Blow_Enable;
+    //Blow_Enable;
     // 给底盘发送数据
     transmit_chassis_data();
 
