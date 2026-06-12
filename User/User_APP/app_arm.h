@@ -75,13 +75,16 @@ extern bool flag_kfs_pos[2];
 
 /* 三区放置位置 */
 #define ARM_PUT_SECOND_Z 1000.0f
-#define ARM_PUT_SECOND_Y 0.0f
+#define ARM_PUT_SECOND_Y 200.0f
 #define ARM_PUT_SECOND_X 750.0f
 
 /* 功能函数定义 */
 // 开气泵
 #define Pump_Enable HAL_GPIO_WritePin(GPIOC, GPIO_PIN_10, GPIO_PIN_SET)
 #define Pump_Disable HAL_GPIO_WritePin(GPIOC, GPIO_PIN_10, GPIO_PIN_RESET)
+// 开存KFS气泵
+#define Pump_Receive_Enable HAL_GPIO_WritePin(GPIOA, GPIO_PIN_2, GPIO_PIN_SET)
+#define Pump_Receive_Disable HAL_GPIO_WritePin(GPIOA, GPIO_PIN_2, GPIO_PIN_RESET)
 // 吸KFS
 #define Pump_Suck_KFS HAL_GPIO_WritePin(GPIOC, GPIO_PIN_11, GPIO_PIN_SET)
 #define Pump_Release_KFS HAL_GPIO_WritePin(GPIOC, GPIO_PIN_11, GPIO_PIN_RESET)
@@ -90,6 +93,9 @@ extern bool flag_kfs_pos[2];
 #define Blow_Disable HAL_GPIO_WritePin(GPIOC, GPIO_PIN_12, GPIO_PIN_RESET)
 // 气压计判断吸住
 #define Is_Sucked (HAL_GPIO_ReadPin(GPIOE, GPIO_PIN_14)==GPIO_PIN_RESET)
+
+// 存KFS气压计判断吸住
+#define Is_Received (HAL_GPIO_ReadPin(GPIOE, GPIO_PIN_9)==GPIO_PIN_RESET)
 
 /* 模式：末端状态定义 */
 enum Enum_Up_Mode

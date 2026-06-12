@@ -328,7 +328,7 @@ void Vofa_Transmit_Task(void* argument)
         // 收到的
         tempFloat[8] = flag_catch_over;
         tempFloat[9] = flag_put_over;
-        tempFloat[10] = flag_put_begin;
+        tempFloat[10] = Is_Received;
 
         Vofa_Transmit(&huart1, 11);
 

@@ -467,6 +467,7 @@ void Class_Arm_Control::Arm_Receive_KFS()
         }
     case STEP_RECEIVEING_POS2:
         {
+            Pump_Receive_Enable;
             Set_Cartesian_Target(ARM_RECEIVE_POS2_X,ARM_RECEIVE_POS2_Y, ARM_RECEIVE_R_ANGLE, 2.0f);
             // 等待 XY 到位
             if (Math_Abs(ARM_RECEIVE_POS2_X - current_x) < ARRIVED_DISTANCE && Math_Abs(ARM_RECEIVE_POS2_Y - current_y) < ARRIVED_DISTANCE)
@@ -479,7 +480,7 @@ void Class_Arm_Control::Arm_Receive_KFS()
         {
             Set_Cartesian_Target(ARM_RECEIVE_POS3_X,ARM_RECEIVE_POS3_Y, ARM_RECEIVE_R_ANGLE, 1.5f);
             // 等待 XY 到位
-            if (Math_Abs(ARM_RECEIVE_POS3_X - current_x) < ARRIVED_DISTANCE && Math_Abs(ARM_RECEIVE_POS3_Y - current_y) < ARRIVED_DISTANCE)
+            if (Is_Received)
             {
                 Receive_Status = STEP_RECEIVE_RELEASE;
             }
@@ -667,7 +668,7 @@ void Class_Arm_Control::Arm_Get_KFS()
         {
             Set_Cartesian_Target(ARM_RECEIVE_POS2_X,ARM_RECEIVE_POS2_Y, ARM_RECEIVE_R_ANGLE, 1.5f);
             // 等待 XY 到位
-            if (Math_Abs(ARM_RECEIVE_POS2_X - current_x) < ARRIVED_DISTANCE && Math_Abs(ARM_RECEIVE_POS2_Y - current_y) < ARRIVED_DISTANCE)
+            if (Is_Sucked)
             {
                 Arm_Get_Status = STEP_GET_POS4;
             }
@@ -675,6 +676,9 @@ void Class_Arm_Control::Arm_Get_KFS()
         }
     case STEP_GET_POS4:
         {
+            // 吸住后松开存气泵
+            Pump_Release_KFS;
+
             Set_Cartesian_Target(ARM_RECEIVE_POS1_X,ARM_RECEIVE_POS1_Y, 0.0f, 2.0f);
             // 等待 XYZ 到位
             if (Math_Abs(ARM_RECEIVE_POS1_X - current_x) < ARRIVED_DISTANCE && Math_Abs(ARM_RECEIVE_POS1_Y - current_y) < ARRIVED_DISTANCE && Math_Abs(ARM_RECEIVE_Z - current_z) < ARRIVED_DISTANCE)
