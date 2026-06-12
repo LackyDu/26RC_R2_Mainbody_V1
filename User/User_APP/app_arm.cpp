@@ -47,7 +47,6 @@ Enum_Next_Target_z Next_Target_z;
 /** 机械臂中断回调函数（主状态机） */
 void Class_Arm_Control::TIM_Task_PeriodElapsedCallback()
 {
-    //Blow_Enable;
     // 给底盘发送数据
     transmit_chassis_data();
 
@@ -537,6 +536,8 @@ void Class_Arm_Control::Arm_Holding_KFS()
     // 选择末端模式
     up_mode = MODE_NOMAL;
 
+    Pump_Suck_KFS;
+
     // 复位抓取完成标志位
     flag_catch_over = 0;
 
@@ -642,6 +643,8 @@ void Class_Arm_Control::Arm_Get_KFS()
     // 选择末端模式
     up_mode = MODE_NOMAL;
 
+    Pump_Suck_KFS;
+
     // z轴回收
     slope_3508.Set_Target(-(ARM_GET_Z - end_level_height) / PULLEY_R / 2.0f);
 
@@ -682,7 +685,7 @@ void Class_Arm_Control::Arm_Get_KFS()
             // 吸住后松开存气泵
             Pump_Receive_Disable;
 
-            vTaskDelay(500);
+            vTaskDelay(1000);
 
             Set_Cartesian_Target(ARM_RECEIVE_POS1_X,ARM_RECEIVE_POS1_Y, 0.0f, 2.0f);
             // 等待 XYZ 到位
