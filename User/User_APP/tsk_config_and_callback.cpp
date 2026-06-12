@@ -50,7 +50,7 @@ Class_Robot R2;
 uint8_t turn = 0;
 uint8_t grab = 0;
 uint8_t grab_state = 0;
-uint8_t weapon = 0;
+uint8_t updown = 0;
 
 /**
  * @brief FDCAN1 回调函数
@@ -212,35 +212,7 @@ void Task_Init()
     // 机器人战车!初始化
     R2.Init();
 
-    // 编码器初始化
-    R2.WeaponHead.Briter_Encoder.Init();
-    R2.WeaponHead.Briter_Encoder_2.Init();
-    while (R2.WeaponHead.Briter_Encoder.first_run == false || R2.WeaponHead.Briter_Encoder_2.first_run == false)
-    {
-    }
-    HAL_Delay(1500);
-    // 同步编码器初始值到斜坡
-    float enc1_cur = R2.WeaponHead.Briter_Encoder.Get_Final_Angle();
-    R2.WeaponHead.Briter_pos_slope.Now_Real = enc1_cur;
-    R2.WeaponHead.Briter_pos_slope.Out = enc1_cur;
-    R2.WeaponHead.Briter_pos_slope.Now_Planning = enc1_cur;
-    R2.WeaponHead.Briter_pos_slope.Target = enc1_cur;
-
-    float enc2_cur = R2.WeaponHead.Briter_Encoder_2.Get_Final_Angle();
-    R2.WeaponHead.Briter_pos_slope_2.Now_Real = enc2_cur;
-    R2.WeaponHead.Briter_pos_slope_2.Out = enc2_cur;
-    R2.WeaponHead.Briter_pos_slope_2.Now_Planning = enc2_cur;
-    R2.WeaponHead.Briter_pos_slope_2.Target = enc2_cur;
-
-    // 上电归位目标角度
-    R2.WeaponHead.Briter_pos_slope.Set_Target(48.98f);
-    R2.WeaponHead.Briter_pos_slope_2.Set_Target(47.0f);
-
-    // 内部状态变量清零
-    R2.WeaponHead.speed_mode = 0;
-    R2.WeaponHead.grab_state = 0;
-    R2.WeaponHead.grab_timer = 0;
-    R2.WeaponHead.cnt = 0;
+    R2.WeaponHead.Encoder_Init();
 
     HAL_Delay(500);
     init_finished = true;
@@ -348,7 +320,7 @@ void Vofa_Transmit_Task(void* argument)
         tempFloat[12] = grab;
         tempFloat[13] = turn;
         tempFloat[14] = grab_state;
-        tempFloat[15] = weapon;
+        tempFloat[15] = updown;
         tempFloat[16] = R2.Optical_Module.Optical_Module_Rx_Data.docking_start; //R2.Optical_Module.Optical_Module_Rx_Data.docking_end;
         tempFloat[17] = R2.Optical_Module.Optical_Module_Rx_Data.docking_end; //R2.Optical_Module.Optical_Module_Rx_Data.docking_failure;
         tempFloat[18] = R2.Optical_Module.Optical_Module_Rx_Data.docking_failure;
@@ -471,7 +443,7 @@ void Get_Weapon_Head_FSM_Task(void* argument)
         /*--------------------------code begin--------------------------*/
         turn = vision_data.turn;
         grab = vision_data.grab;
-        weapon = vision_data.weapon;
+        updown = vision_data.updown;
         R2.WeaponHead.Weapon_State_Machine();
         vTaskDelay(5);
         /*--------------------------code end--------------------------*/

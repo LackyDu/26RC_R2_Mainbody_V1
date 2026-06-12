@@ -10,7 +10,7 @@ extern Class_Robot R2;
 
 
 /**
- * @brief 云台整体初始化：电机、PID、斜坡、编码器
+ * @brief 云台整体初始化：电机、PID、斜坡
  */
 void Class_WeaponHead:: Init(void)
 {
@@ -40,36 +40,43 @@ void Class_WeaponHead:: Init(void)
      slope_4310.Init(0.05f, 0.05f, Slope_First_TARGET);
      Briter_pos_slope_2.Init(0.25f, 0.25f, Slope_First_TARGET);
 
-    // // 编码器初始化
-    //  Briter_Encoder.Init();
-    //  Briter_Encoder_2.Init();
-    // //  while ( Briter_Encoder.first_run == false ||  Briter_Encoder_2.first_run == false)
-    // // {
-        
-    // // } 
-    // // 同步编码器初始值到斜坡
-    // float enc1_cur =  Briter_Encoder.Get_Final_Angle();
-    //  Briter_pos_slope.Now_Real = enc1_cur;
-    //  Briter_pos_slope.Out = enc1_cur;
-    //  Briter_pos_slope.Now_Planning = enc1_cur;
-    //  Briter_pos_slope.Target = enc1_cur;
+}
 
-    // float enc2_cur =  Briter_Encoder_2.Get_Final_Angle();
-    //  Briter_pos_slope_2.Now_Real = enc2_cur;
-    //  Briter_pos_slope_2.Out = enc2_cur;
-    //  Briter_pos_slope_2.Now_Planning = enc2_cur;
-    //  Briter_pos_slope_2.Target = enc2_cur;
+/**
+ * @brief 编码器初始化
+ */
+void Class_WeaponHead:: Encoder_Init(void)
+{
+    // 编码器初始化
+    R2.WeaponHead.Briter_Encoder.Init();
+    R2.WeaponHead.Briter_Encoder_2.Init();
+    while (R2.WeaponHead.Briter_Encoder.first_run == false || R2.WeaponHead.Briter_Encoder_2.first_run == false)
+    {
+    }
+    HAL_Delay(1500);
+    // 同步编码器初始值到斜坡
+    float enc1_cur = R2.WeaponHead.Briter_Encoder.Get_Final_Angle();
+    R2.WeaponHead.Briter_pos_slope.Now_Real = enc1_cur;
+    R2.WeaponHead.Briter_pos_slope.Out = enc1_cur;
+    R2.WeaponHead.Briter_pos_slope.Now_Planning = enc1_cur;
+    R2.WeaponHead.Briter_pos_slope.Target = enc1_cur;
 
-    // // 上电归位目标角度
-    //  Briter_pos_slope.Set_Target(48.98f);
-    //  Briter_pos_slope_2.Set_Target(47.0f);
+    float enc2_cur = R2.WeaponHead.Briter_Encoder_2.Get_Final_Angle();
+    R2.WeaponHead.Briter_pos_slope_2.Now_Real = enc2_cur;
+    R2.WeaponHead.Briter_pos_slope_2.Out = enc2_cur;
+    R2.WeaponHead.Briter_pos_slope_2.Now_Planning = enc2_cur;
+    R2.WeaponHead.Briter_pos_slope_2.Target = enc2_cur;
 
-    // // 内部状态变量清零
-    // homing_ticks = HAL_GetTick();
-    // speed_mode = 0;
-    // grab_state = 0;
-    // grab_timer = 0;
-    // cnt = 0;
+    // 上电归位目标角度
+    R2.WeaponHead.Briter_pos_slope.Set_Target(48.98f);
+    R2.WeaponHead.Briter_pos_slope_2.Set_Target(47.0f);
+
+    // 内部状态变量清零
+    R2.WeaponHead.speed_mode = 0;
+    R2.WeaponHead.grab_state = 0;
+    R2.WeaponHead.grab_timer = 0;
+    R2.WeaponHead.cnt = 0;
+
 }
 
 /**
@@ -166,21 +173,21 @@ void Class_WeaponHead:: Weapon_State_Machine(void)
             }
 
              // 上下微调
-            if(weapon == 1)
+            if(updown == 1)
             {
                 if((Briter_Encoder_2.Get_Final_Angle() + turn_step) > 75.0f) //下一次想运动到的位置不超限位则可以动，否则只能动到限位处
                     Briter_pos_slope_2.Set_Target(75.0f);
                 else
                     Briter_pos_slope_2.Set_Target(Briter_Encoder_2.Get_Final_Angle() + turn_step);
             }
-            else if(weapon == 2)
+            else if(updown == 2)
             {
                 if((Briter_Encoder_2.Get_Final_Angle() - turn_step) < 35.0f) //下一次想运动到的位置不超限位则可以动，否则只能动到限位处
                     Briter_pos_slope_2.Set_Target(35.0f);
                 else
                     Briter_pos_slope_2.Set_Target(Briter_Encoder_2.Get_Final_Angle() - turn_step);
             }
-            else if(weapon == 3)  // 停止：清积分，否则积分残留会导致缓慢漂移
+            else if(updown == 3)  // 停止：清积分，否则积分残留会导致缓慢漂移
             {
                 Briter_pos_slope_2.Set_Target(Briter_Encoder_2.Get_Final_Angle());
                 BriterPID_2.Set_Integral_Error(0.0f);
@@ -231,7 +238,7 @@ void Class_WeaponHead:: Weapon_State_Machine(void)
                     0.0f,    // grab 抓取
                     1.0f,    // judge_enable 判断
                     0.0f,    // again 再发
-                    0.0f,    // weapon 武器
+                    0.0f,    // updown 上下
                     0.0f   // diff
                 );
                 Briter_pos_slope.Set_Target(48.98f);
@@ -254,7 +261,7 @@ void Class_WeaponHead:: Weapon_State_Machine(void)
                     0.0f,    // grab 抓取
                     1.0f,    // judge_enable 判断
                     0.0f,    // again 再发
-                    0.0f,    // weapon 武器
+                    0.0f,    // updown 上下
                     0.0f    // diff
                 );
                 }else if(R2.Optical_Module.Optical_Module_Rx_Data.docking_start == 0 && R2.Optical_Module.Optical_Module_Rx_Data.docking_end == 1 && R2.Optical_Module.Optical_Module_Rx_Data.docking_failure == 0)
@@ -265,7 +272,7 @@ void Class_WeaponHead:: Weapon_State_Machine(void)
                     0.0f,    // grab 抓取
                     1.0f,    // judge_enable 判断
                     0.0f,    // again 再发
-                    0.0f,    // weapon 武器
+                    0.0f,    // updown 上下
                     0.0f    // diff
                 );
                     HAL_GPIO_WritePin(GPIOE, GPIO_PIN_13, GPIO_PIN_RESET);
@@ -278,7 +285,7 @@ void Class_WeaponHead:: Weapon_State_Machine(void)
                     0.0f,    // grab 抓取
                     1.0f,    // judge_enable 判断
                     0.0f,    // again 再发
-                    0.0f,    // weapon 武器
+                    0.0f,    // updown 上下
                     0.0f   // diff
                 );
                     HAL_GPIO_WritePin(GPIOE, GPIO_PIN_13, GPIO_PIN_RESET);

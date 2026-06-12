@@ -59,6 +59,7 @@ public:
 
 public:
     void Init(void);
+    void Encoder_Init(void);
     void Slope_Calc(void);
     void PID_Calc(void);
     void Motor_Output_Send(void);
@@ -75,10 +76,9 @@ public:
     #define TURN_STEP_FAST  2.5f
 };
 
-extern uint32_t ffffffffff;
 extern uint8_t turn ;
 extern uint8_t grab;
 extern uint8_t grab_state;
-extern uint8_t weapon;
+extern uint8_t updown;
 
 #endif
