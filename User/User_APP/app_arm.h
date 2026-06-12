@@ -12,7 +12,6 @@
 extern Class_Motor_DM_Normal motor_dm[4];
 extern Class_Slope slope_dm;
 extern Class_Motor_DJI_C620 motor_3508;
-extern Class_PID torque_PID;
 extern Class_Slope slope_3508;
 extern uint8_t flag_catch_begin;
 extern uint8_t flag_catch_over;
@@ -51,16 +50,16 @@ extern bool flag_kfs_pos[2];
 #define ARM_BLIND_Y 200.0f
 
 /* 机械臂存放位置 */
-#define ARM_RECEIVE_R_ANGLE 88.0f * DEG_TO_RAD
+#define ARM_RECEIVE_R_ANGLE 90.0f * DEG_TO_RAD
 #define ARM_RECEIVE_Z 635.0f
-#define ARM_GET_Z 620.0f
+#define ARM_GET_Z 600.0f
 
 #define ARM_RECEIVE_POS1_X 580.0f
 #define ARM_RECEIVE_POS1_Y 450.0f
 #define ARM_RECEIVE_POS2_X 250.0f
 #define ARM_RECEIVE_POS2_Y 700.0f
 #define ARM_RECEIVE_POS3_X 250.0f
-#define ARM_RECEIVE_POS3_Y 548.0f
+#define ARM_RECEIVE_POS3_Y 530.0f
 #define ARM_RECEIVE_POS4_X 250.0f
 #define ARM_RECEIVE_POS4_Y 450.0f
 

@@ -10,8 +10,6 @@ Class_Motor_DJI_C620 motor_3508;
 // 电机输出斜坡
 Class_Slope slope_dm;
 Class_Slope slope_3508;
-// 扭矩PID
-Class_PID torque_PID;
 // 路径规划
 Class_CubicPlanner planner_x;
 Class_CubicPlanner planner_y;
@@ -74,8 +72,7 @@ void Class_Arm_Control::TIM_Task_PeriodElapsedCallback()
 void Class_Arm_Control::Task_Zone1()
 {
     // 0x15进入视觉观察高度
-    //if (chassis_cmd==0x15)
-    if (VofaData[17])
+    if (chassis_cmd==0x15)
     {
         up_mode = MODE_LOW;
         slope_3508.Set_Target(-(ARM_VIEW_Z - end_level_height) / PULLEY_R / 2.0f);
@@ -323,7 +320,7 @@ void Class_Arm_Control::Arm_Catch_Nomal_KFS()
                 }
             }
 
-            if (HAL_GetTick() - View_start_tick > 3000)
+            if (HAL_GetTick() - View_start_tick > 100)
             {
                 View_Counter = 0;
                 Catch_Nomal_Status = STEP_NOMAL_BLIND_CATCHING;
@@ -332,7 +329,7 @@ void Class_Arm_Control::Arm_Catch_Nomal_KFS()
         }
     case STEP_NOMAL_CATCHING:
         {
-            Set_Cartesian_Target(View_Target_x, View_Target_y, 0.0f, 2.0f);
+            Set_Cartesian_Target(View_Target_x, View_Target_y, 0.0f, 1.0f);
             Pump_Suck_KFS;
             break;
         }
@@ -407,7 +404,7 @@ void Class_Arm_Control::Arm_Catch_Low_KFS()
                 }
             }
 
-            if (HAL_GetTick() - View_start_tick > 3000)
+            if (HAL_GetTick() - View_start_tick > 100)
             {
                 View_Counter = 0;
                 Catch_Low_Status = STEP_LOW_BLIND_CATCHING;
@@ -417,7 +414,7 @@ void Class_Arm_Control::Arm_Catch_Low_KFS()
     case STEP_LOW_CATCHING:
         {
             // 达妙控制xy轴微调并吸取
-            Set_Cartesian_Target(View_Target_x, View_Target_y, 0.0f, 2.0f);
+            Set_Cartesian_Target(View_Target_x, View_Target_y, 0.0f, 1.0f);
             Pump_Suck_KFS;
             break;
         }
@@ -677,11 +674,11 @@ void Class_Arm_Control::Arm_Get_KFS()
     case STEP_GET_POS4:
         {
             // 吸住后松开存气泵
-            Pump_Release_KFS;
+            Pump_Receive_Disable;
 
             Set_Cartesian_Target(ARM_RECEIVE_POS1_X,ARM_RECEIVE_POS1_Y, 0.0f, 2.0f);
             // 等待 XYZ 到位
-            if (Math_Abs(ARM_RECEIVE_POS1_X - current_x) < ARRIVED_DISTANCE && Math_Abs(ARM_RECEIVE_POS1_Y - current_y) < ARRIVED_DISTANCE && Math_Abs(ARM_RECEIVE_Z - current_z) < ARRIVED_DISTANCE)
+            if (Math_Abs(ARM_RECEIVE_POS1_X - current_x) < ARRIVED_DISTANCE && Math_Abs(ARM_RECEIVE_POS1_Y - current_y) < ARRIVED_DISTANCE && Math_Abs(ARM_GET_Z - current_z) < ARRIVED_DISTANCE)
             {
                 Arm_Get_Status = STEP_GET_OVER;
             }
@@ -730,8 +727,7 @@ void Class_Arm_Control::Init()
     motor_dm[3].Set_K_P(80.0f);
     motor_dm[3].Set_K_D(1.5f);
 
-    // 末端电机 力矩PID+斜坡
-    torque_PID.Init(60.0f, 0.0f, 0.0f, 0.0f, 2.0f, 2.0f, 0.001f, 0.005f);
+    // 末端电机斜坡
     slope_3508.Init(0.04f, 0.04, Slope_First_TARGET);
     slope_dm.Init(0.005f, 0.005f, Slope_First_REAL);
 
@@ -906,12 +902,16 @@ void Class_Arm_Control::TIM_1ms_PeriodElapsedCallback()
 {
     if (init_finished)
     {
-        // 末端电机力矩PID
-        torque_PID.Set_Now(motor_dm[3].Get_Now_Angle()); // 更新实际值
-        torque_PID.Set_Target(slope_dm.Get_Out()); // 目标值输出给力矩
-        torque_PID.TIM_Calculate_PeriodElapsedCallback(); // 计算力矩环输出
-        motor_dm[3].Set_Control_Torque(torque_PID.Get_Out()); // 输出给电机力矩
+        // 末端电机斜坡
         motor_dm[3].Set_Control_Angle(slope_dm.Get_Out()); // 输出给目标位置
+        if (Is_Sucked)
+        {
+            motor_dm[3].Set_Control_Torque(2.0f);
+        }
+        else
+        {
+            motor_dm[3].Set_Control_Torque(0.0f);
+        }
 
         // 大疆斜坡输出
         motor_3508.Set_Target_Angle(slope_3508.Get_Out());

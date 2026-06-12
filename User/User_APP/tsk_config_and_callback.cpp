@@ -324,7 +324,7 @@ void Vofa_Transmit_Task(void* argument)
         tempFloat[4] = motor_dm[1].Get_Now_Angle();
         tempFloat[5] = motor_dm[2].Get_Now_Angle();
         tempFloat[6] = motor_dm[3].Get_Now_Angle();
-        tempFloat[7] = motor_3508.Get_Now_Angle();
+        tempFloat[7] = motor_dm[3].Get_Now_Torque();
         // 收到的
         tempFloat[8] = flag_catch_over;
         tempFloat[9] = flag_put_over;
