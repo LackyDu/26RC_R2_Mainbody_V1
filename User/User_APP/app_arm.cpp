@@ -1,4 +1,6 @@
 #include "app_arm.h"
+
+#include "vofa_setting.h"
 //========================================================================
 //===========================以下是机械臂控制相关=============================
 //========================================================================
@@ -71,18 +73,20 @@ void Class_Arm_Control::TIM_Task_PeriodElapsedCallback()
 
 void Class_Arm_Control::Task_Zone1()
 {
-    up_mode = MODE_NOMAL;
-
     // 0x15进入视觉观察高度
-    if (chassis_cmd==0x15)
+    //if (chassis_cmd==0x15)
+    if (VofaData[17])
     {
+        up_mode = MODE_LOW;
         slope_3508.Set_Target(-(ARM_VIEW_Z - end_level_height) / PULLEY_R / 2.0f);
+        Set_Cartesian_Target(ARM_VIEW_X,ARM_VIEW_Y, 0.0f, 2.0f);
     }
     else
     {
+        up_mode = MODE_NOMAL;
         slope_3508.Set_Target(-(ARM_READY_200_Z - end_level_height) / PULLEY_R / 2.0f);
+        Set_Cartesian_Target(ARM_READY_X,ARM_READY_Y, 0.0f, 2.0f);
     }
-    Set_Cartesian_Target(ARM_READY_X,ARM_READY_Y, 0.0f, 2.0f);
     Pump_Disable;
     Pump_Release_KFS;
 }
@@ -105,8 +109,9 @@ void Class_Arm_Control::Task_Zone2()
         {
             Arm_Catch_Ready();
 
-            // 复位抓取完成标志位
+            // 复位标志位
             flag_catch_over = 0;
+            flag_put_over = 0;
 
             // 手中没有KFS
             // 准备完成且视觉发送抓取信号
@@ -152,6 +157,8 @@ void Class_Arm_Control::Task_Zone2()
             Arm_Receive_KFS();
             if (flag_receive_over)
             {
+                flag_receive_over = 0;
+
                 flag_kfs_pos[0] = false;
                 flag_kfs_pos[1] = true;
                 Arm_Zone2_Status = ARM_ZONE2_READY;
@@ -161,6 +168,10 @@ void Class_Arm_Control::Task_Zone2()
     case ARM_ZONE2_HOLD:
         {
             Arm_Holding_KFS();
+            if (!flag_kfs_pos[0])
+            {
+                Arm_Zone2_Status = ARM_ZONE2_READY;
+            }
             break;
         }
     }
@@ -180,7 +191,8 @@ void Class_Arm_Control::Task_Zone3()
         {
             Arm_Put_Ready();
 
-            // 复位抓取完成标志位
+            // 复位标志位
+            flag_catch_over = 0;
             flag_put_over = 0;
 
             if (flag_kfs_pos[0] && flag_put_begin && flag_put_ready_over)
@@ -208,6 +220,8 @@ void Class_Arm_Control::Task_Zone3()
             Arm_Get_KFS();
             if (flag_get_over)
             {
+                flag_get_over = 0;
+
                 flag_kfs_pos[0] = true;
                 flag_kfs_pos[1] = false;
                 Arm_Zone3_Status = ARM_ZONE3_READY;
@@ -357,9 +371,9 @@ void Class_Arm_Control::Arm_Catch_Low_KFS()
     case STEP_LOW_CATCH_LOWER:
         {
             // 3508控制z轴降到底部
-            slope_3508.Set_Target(-1.0f); // 预留1.0容错
+            slope_3508.Set_Target(-2.5f); // 预留1.0容错
 
-            if (Math_Abs(motor_3508.Get_Now_Angle() + 1.0f) < 0.5f)
+            if (Math_Abs(motor_3508.Get_Now_Angle() + 2.5f) < 0.5f)
             {
                 Catch_Low_Status = STEP_LOW_CATCH_AIM;
                 View_start_tick = HAL_GetTick();
@@ -434,7 +448,6 @@ void Class_Arm_Control::Arm_Receive_KFS()
     {
     case STEP_RECEIVE_LIFT:
         {
-            flag_receive_over = 0;
             // 高度进入安全区
             if (current_z > SAFE_DSI_TO_UP)
             {
@@ -519,6 +532,9 @@ void Class_Arm_Control::Arm_Holding_KFS()
 {
     // 选择末端模式
     up_mode = MODE_NOMAL;
+
+    // 复位抓取完成标志位
+    flag_catch_over = 0;
 
     slope_3508.Set_Target(-(ARM_HOLD_Z - end_level_height) / PULLEY_R / 2.0f);
 
@@ -623,7 +639,7 @@ void Class_Arm_Control::Arm_Get_KFS()
     up_mode = MODE_NOMAL;
 
     // z轴回收
-    slope_3508.Set_Target(-(ARM_RECEIVE_Z - end_level_height) / PULLEY_R / 2.0f);
+    slope_3508.Set_Target(-(ARM_GET_Z - end_level_height) / PULLEY_R / 2.0f);
 
     switch (Arm_Get_Status)
     {
@@ -724,7 +740,7 @@ void Class_Arm_Control::Init()
     slope_dm.Set_Target(motor_dm[3].Get_Now_Angle());
     slope_dm.TIM_Calculate_PeriodElapsedCallback();
 
-    HAL_Delay(1000);
+    HAL_Delay(500);
 
     slope_dm.Reset_To(motor_dm[3].Get_Now_Angle());
 

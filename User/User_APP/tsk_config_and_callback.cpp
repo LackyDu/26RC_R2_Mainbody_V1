@@ -188,7 +188,7 @@ void Vofa_UART6_Callback()
  */
 void Task_Init()
 {
-    HAL_Delay(2000);
+    HAL_Delay(1000);
 
     // FDCAN 总线初始化
     FDCAN_Init(&hfdcan1, Device_FDCAN1_Callback);
@@ -324,12 +324,11 @@ void Vofa_Transmit_Task(void* argument)
         tempFloat[4] = motor_dm[1].Get_Now_Angle();
         tempFloat[5] = motor_dm[2].Get_Now_Angle();
         tempFloat[6] = motor_dm[3].Get_Now_Angle();
-        tempFloat[7] = flag_zone;
+        tempFloat[7] = motor_3508.Get_Now_Angle();
         // 收到的
-        tempFloat[8] = Next_Target_z;
-        tempFloat[9] = chassis_cmd;
-        // 发送的
-        tempFloat[10] = flag_put_ready_over;
+        tempFloat[8] = flag_catch_over;
+        tempFloat[9] = flag_put_over;
+        tempFloat[10] = flag_put_begin;
 
         Vofa_Transmit(&huart1, 11);
 

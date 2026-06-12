@@ -18,6 +18,7 @@ extern uint8_t flag_catch_begin;
 extern uint8_t flag_catch_over;
 extern uint8_t flag_zone;
 extern uint8_t flag_put_ready_over;
+extern bool flag_kfs_pos[2];
 
 /* 机械臂物理尺寸定义 (单位: mm) */
 #define UPPER_ARM_LENGTH    316.3f          // 大臂长度
@@ -35,7 +36,9 @@ extern uint8_t flag_put_ready_over;
 #define DOWN_ANGLE    60.0f * DEG_TO_RAD     // 末端电机向下最大角度
 
 /* 机械臂准备位置 */
-#define ARM_VIEW_Z 800.0f
+#define ARM_VIEW_X 380.0f
+#define ARM_VIEW_Y 430.0f
+#define ARM_VIEW_Z 600.0f
 #define ARM_READY_X 380.0f
 #define ARM_READY_Y 200.0f
 #define ARM_READY_NEG200_Z 50.0f
@@ -49,7 +52,8 @@ extern uint8_t flag_put_ready_over;
 
 /* 机械臂存放位置 */
 #define ARM_RECEIVE_R_ANGLE 88.0f * DEG_TO_RAD
-#define ARM_RECEIVE_Z 620.0f
+#define ARM_RECEIVE_Z 635.0f
+#define ARM_GET_Z 620.0f
 
 #define ARM_RECEIVE_POS1_X 580.0f
 #define ARM_RECEIVE_POS1_Y 450.0f
