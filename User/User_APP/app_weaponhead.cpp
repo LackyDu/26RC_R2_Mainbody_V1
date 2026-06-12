@@ -69,7 +69,11 @@ void Class_WeaponHead:: Encoder_Init(void)
 
     // 上电归位目标角度
     R2.WeaponHead.Briter_pos_slope.Set_Target(48.98f);
+<<<<<<< HEAD
     R2.WeaponHead.Briter_pos_slope_2.Set_Target(35.0f);
+=======
+    R2.WeaponHead.Briter_pos_slope_2.Set_Target(47.0f);
+>>>>>>> 20e820a0085c876f6cc3be52437a3fbfcacfc93c
 
     // 内部状态变量清零
     R2.WeaponHead.speed_mode = 0;

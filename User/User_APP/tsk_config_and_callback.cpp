@@ -213,7 +213,10 @@ void Task_Init()
     R2.Init();
 
     R2.WeaponHead.Encoder_Init();
+<<<<<<< HEAD
     R2.WeaponHead.Motor_DM.FDCAN_Send_Enter();
+=======
+>>>>>>> 20e820a0085c876f6cc3be52437a3fbfcacfc93c
 
     HAL_Delay(500);
     init_finished = true;
@@ -322,8 +325,13 @@ void Vofa_Transmit_Task(void* argument)
         tempFloat[13] = turn;
         tempFloat[14] = grab_state;
         tempFloat[15] = updown;
+<<<<<<< HEAD
         tempFloat[16] = R2.Optical_Module.Optical_Module_Rx_Data.docking_start; 
         tempFloat[17] = R2.Optical_Module.Optical_Module_Rx_Data.docking_end; 
+=======
+        tempFloat[16] = R2.Optical_Module.Optical_Module_Rx_Data.docking_start; //R2.Optical_Module.Optical_Module_Rx_Data.docking_end;
+        tempFloat[17] = R2.Optical_Module.Optical_Module_Rx_Data.docking_end; //R2.Optical_Module.Optical_Module_Rx_Data.docking_failure;
+>>>>>>> 20e820a0085c876f6cc3be52437a3fbfcacfc93c
         tempFloat[18] = R2.Optical_Module.Optical_Module_Rx_Data.docking_failure;
         Vofa_Transmit(&huart1, 19);
                                                                                                                                                                                                                                                      
