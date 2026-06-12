@@ -5,6 +5,7 @@
 #include "dvc_motor_dm_h7.h"
 #include "dvc_motor_dji_h7.h"
 #include "alg_CubicPlanner.h"
+#include "freertos_os2.h"
 #include "tsk_config_and_callback.h"
 #include "chassis_communication.h"
 #include <cmath>
@@ -31,8 +32,8 @@ extern bool flag_kfs_pos[2];
 #define ARRIVED_DISTANCE 15.0f
 
 /* 机械臂末端角度 */
-#define UP_ANGLE    40.0f * DEG_TO_RAD       // 末端电机向上最大角度
-#define DOWN_ANGLE    60.0f * DEG_TO_RAD     // 末端电机向下最大角度
+#define UP_ANGLE    52.0f * DEG_TO_RAD       // 末端电机向上最大角度
+#define DOWN_ANGLE    45.0f * DEG_TO_RAD     // 末端电机向下最大角度
 
 /* 机械臂准备位置 */
 #define ARM_VIEW_X 380.0f
@@ -73,7 +74,7 @@ extern bool flag_kfs_pos[2];
 #define ARM_SAFE_X 600.0f
 
 /* 三区放置位置 */
-#define ARM_PUT_SECOND_Z 1000.0f
+#define ARM_PUT_SECOND_Z 1010.0f
 #define ARM_PUT_SECOND_Y 200.0f
 #define ARM_PUT_SECOND_X 750.0f
 

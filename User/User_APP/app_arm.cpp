@@ -1,5 +1,6 @@
 #include "app_arm.h"
 
+#include "task.h"
 #include "vofa_setting.h"
 //========================================================================
 //===========================以下是机械臂控制相关=============================
@@ -46,6 +47,7 @@ Enum_Next_Target_z Next_Target_z;
 /** 机械臂中断回调函数（主状态机） */
 void Class_Arm_Control::TIM_Task_PeriodElapsedCallback()
 {
+    Blow_Enable;
     // 给底盘发送数据
     transmit_chassis_data();
 
@@ -200,6 +202,10 @@ void Class_Arm_Control::Task_Zone3()
             {
                 Arm_Zone3_Status = ARM_ZONE3_GET;
             }
+            else if (!flag_kfs_pos[0] && !flag_kfs_pos[1])
+            {
+                flag_put_over = 1;
+            }
             break;
         }
     case ARM_ZONE3_PUT:
@@ -257,7 +263,7 @@ void Class_Arm_Control::Arm_Catch_Ready()
 
     // 开始运动
     slope_3508.Set_Target(-(target_ready_z - end_level_height) / PULLEY_R / 2.0f);
-    Set_Cartesian_Target(ARM_READY_X,ARM_READY_Y, 0.0f, 2.0f);
+    Set_Cartesian_Target(ARM_READY_X,ARM_READY_Y, 0.0f, 1.0f);
     Pump_Release_KFS;
 
     // 等待到位
@@ -335,7 +341,7 @@ void Class_Arm_Control::Arm_Catch_Nomal_KFS()
         }
     case STEP_NOMAL_BLIND_CATCHING:
         {
-            Set_Cartesian_Target(ARM_BLIND_X,ARM_BLIND_Y, 0.0f, 2.0f);
+            Set_Cartesian_Target(ARM_BLIND_X,ARM_BLIND_Y, 0.0f, 1.0f);
             Pump_Suck_KFS;
             break;
         }
@@ -357,7 +363,7 @@ void Class_Arm_Control::Arm_Catch_Low_KFS()
     case STEP_LOW_CATCH_EXTEND:
         {
             // 末端置于x轴的安全位置
-            Set_Cartesian_Target(ARM_SAFE_X,ARM_READY_Y, 0.0f, 2.0f);
+            Set_Cartesian_Target(ARM_SAFE_X,ARM_READY_Y, 0.0f, 1.0f);
 
             if (Math_Abs(current_x - ARM_SAFE_X) < ARRIVED_DISTANCE)
             {
@@ -420,7 +426,7 @@ void Class_Arm_Control::Arm_Catch_Low_KFS()
         }
     case STEP_LOW_BLIND_CATCHING:
         {
-            Set_Cartesian_Target(ARM_BLIND_X,ARM_BLIND_Y, 0.0f, 2.0f);
+            Set_Cartesian_Target(ARM_BLIND_X,ARM_BLIND_Y, 0.0f, 1.0f);
             Pump_Suck_KFS;
             break;
         }
@@ -454,7 +460,7 @@ void Class_Arm_Control::Arm_Receive_KFS()
         }
     case STEP_RECEIVEING_POS1:
         {
-            Set_Cartesian_Target(ARM_RECEIVE_POS1_X,ARM_RECEIVE_POS1_Y, 0.0f, 2.0f);
+            Set_Cartesian_Target(ARM_RECEIVE_POS1_X,ARM_RECEIVE_POS1_Y, 0.0f, 1.0f);
             // 等待 XYZ 到位
             if (Math_Abs(ARM_RECEIVE_POS1_X - current_x) < ARRIVED_DISTANCE && Math_Abs(ARM_RECEIVE_POS1_Y - current_y) < ARRIVED_DISTANCE && Math_Abs(ARM_RECEIVE_Z - current_z) < ARRIVED_DISTANCE)
             {
@@ -465,7 +471,7 @@ void Class_Arm_Control::Arm_Receive_KFS()
     case STEP_RECEIVEING_POS2:
         {
             Pump_Receive_Enable;
-            Set_Cartesian_Target(ARM_RECEIVE_POS2_X,ARM_RECEIVE_POS2_Y, ARM_RECEIVE_R_ANGLE, 2.0f);
+            Set_Cartesian_Target(ARM_RECEIVE_POS2_X,ARM_RECEIVE_POS2_Y, ARM_RECEIVE_R_ANGLE, 1.5f);
             // 等待 XY 到位
             if (Math_Abs(ARM_RECEIVE_POS2_X - current_x) < ARRIVED_DISTANCE && Math_Abs(ARM_RECEIVE_POS2_Y - current_y) < ARRIVED_DISTANCE)
             {
@@ -475,7 +481,7 @@ void Class_Arm_Control::Arm_Receive_KFS()
         }
     case STEP_RECEIVEING_POS3:
         {
-            Set_Cartesian_Target(ARM_RECEIVE_POS3_X,ARM_RECEIVE_POS3_Y, ARM_RECEIVE_R_ANGLE, 1.5f);
+            Set_Cartesian_Target(ARM_RECEIVE_POS3_X,ARM_RECEIVE_POS3_Y, ARM_RECEIVE_R_ANGLE, 0.8f);
             // 等待 XY 到位
             if (Is_Received)
             {
@@ -538,7 +544,7 @@ void Class_Arm_Control::Arm_Holding_KFS()
 
     if (Math_Abs(current_z - ARM_HOLD_Z) < SAFE_DSI_TO_UP)
     {
-        Set_Cartesian_Target(ARM_HOLD_X,ARM_HOLD_Y, 0.0f, 1.5f);
+        Set_Cartesian_Target(ARM_HOLD_X,ARM_HOLD_Y, 0.0f, 1.0f);
     }
 }
 
@@ -550,7 +556,7 @@ void Class_Arm_Control::Arm_Put_Ready()
     // 选择末端模式
     up_mode = MODE_HIGH;
 
-    Set_Cartesian_Target(ARM_READY_X,ARM_READY_Y, 0.0f, 2.0f);
+    Set_Cartesian_Target(ARM_READY_X,ARM_READY_Y, 0.0f, 1.0f);
     slope_3508.Set_Target(-(ARM_PUT_SECOND_Z - end_level_height) / PULLEY_R / 2.0f);
     Pump_Suck_KFS;
 
@@ -581,7 +587,7 @@ void Class_Arm_Control::Arm_Put_KFS()
     {
     case STEP_PUT_PUSH:
         {
-            Set_Cartesian_Target(ARM_PUT_SECOND_X,ARM_PUT_SECOND_Y, 0.0f, 2.0f);
+            Set_Cartesian_Target(ARM_PUT_SECOND_X,ARM_PUT_SECOND_Y, 0.0f, 1.0f);
             if (Math_Abs(ARM_PUT_SECOND_X - current_x) < ARRIVED_DISTANCE && Math_Abs(ARM_PUT_SECOND_Y - current_y) < ARRIVED_DISTANCE)
             {
                 Arm_Put_Status = STEP_PUT_RELEASE;
@@ -612,7 +618,7 @@ void Class_Arm_Control::Arm_Put_KFS()
         }
     case STEP_PUT_PULL:
         {
-            Set_Cartesian_Target(ARM_READY_X,ARM_READY_Y, 0.0f, 2.0f);
+            Set_Cartesian_Target(ARM_READY_X,ARM_READY_Y, 0.0f, 1.0f);
 
             if (Math_Abs(ARM_READY_X - current_x) < ARRIVED_DISTANCE && Math_Abs(ARM_READY_Y - current_y) < ARRIVED_DISTANCE)
             {
@@ -643,7 +649,7 @@ void Class_Arm_Control::Arm_Get_KFS()
     {
     case STEP_GET_POS1:
         {
-            Set_Cartesian_Target(ARM_RECEIVE_POS4_X,ARM_RECEIVE_POS4_Y, ARM_RECEIVE_R_ANGLE, 2.0f);
+            Set_Cartesian_Target(ARM_RECEIVE_POS4_X,ARM_RECEIVE_POS4_Y, ARM_RECEIVE_R_ANGLE, 1.0f);
             // 等待 XY 到位
             if (Math_Abs(ARM_RECEIVE_POS4_X - current_x) < ARRIVED_DISTANCE && Math_Abs(ARM_RECEIVE_POS4_Y - current_y) < ARRIVED_DISTANCE)
             {
@@ -663,7 +669,7 @@ void Class_Arm_Control::Arm_Get_KFS()
         }
     case STEP_GET_POS3:
         {
-            Set_Cartesian_Target(ARM_RECEIVE_POS2_X,ARM_RECEIVE_POS2_Y, ARM_RECEIVE_R_ANGLE, 1.5f);
+            Set_Cartesian_Target(ARM_RECEIVE_POS2_X,ARM_RECEIVE_POS2_Y, ARM_RECEIVE_R_ANGLE, 0.8f);
             // 等待 XY 到位
             if (Is_Sucked)
             {
@@ -675,6 +681,8 @@ void Class_Arm_Control::Arm_Get_KFS()
         {
             // 吸住后松开存气泵
             Pump_Receive_Disable;
+
+            vTaskDelay(500);
 
             Set_Cartesian_Target(ARM_RECEIVE_POS1_X,ARM_RECEIVE_POS1_Y, 0.0f, 2.0f);
             // 等待 XYZ 到位
@@ -834,7 +842,7 @@ void Class_Arm_Control::Arm_Drive_Motors()
     Math_Constrain(&target_angle_upper, 0.0f, 180.0f * DEG_TO_RAD);
     Math_Constrain(&target_angle_fore, -140.0f * DEG_TO_RAD, 140.0f * DEG_TO_RAD);
     Math_Constrain(&target_angle_end, -120.0f * DEG_TO_RAD, 120.0f * DEG_TO_RAD);
-    Math_Constrain(&target_angle_up, -65.0f * DEG_TO_RAD, 40.0f * DEG_TO_RAD);
+    Math_Constrain(&target_angle_up, -45.0f * DEG_TO_RAD, 52.0f * DEG_TO_RAD);
 
     // 三次多项式输入目标角度并计算
     motor_dm[0].Set_Control_Angle(target_angle_upper);
