@@ -213,6 +213,7 @@ void Task_Init()
     R2.Init();
 
     R2.WeaponHead.Encoder_Init();
+    R2.WeaponHead.Motor_DM.FDCAN_Send_Enter();
 
     HAL_Delay(500);
     init_finished = true;
@@ -321,11 +322,11 @@ void Vofa_Transmit_Task(void* argument)
         tempFloat[13] = turn;
         tempFloat[14] = grab_state;
         tempFloat[15] = updown;
-        tempFloat[16] = R2.Optical_Module.Optical_Module_Rx_Data.docking_start; //R2.Optical_Module.Optical_Module_Rx_Data.docking_end;
-        tempFloat[17] = R2.Optical_Module.Optical_Module_Rx_Data.docking_end; //R2.Optical_Module.Optical_Module_Rx_Data.docking_failure;
+        tempFloat[16] = R2.Optical_Module.Optical_Module_Rx_Data.docking_start; 
+        tempFloat[17] = R2.Optical_Module.Optical_Module_Rx_Data.docking_end; 
         tempFloat[18] = R2.Optical_Module.Optical_Module_Rx_Data.docking_failure;
         Vofa_Transmit(&huart1, 19);
-
+                                                                                                                                                                                                                                                     
 #endif
 
         //光通信模块发送
@@ -392,7 +393,7 @@ void Vofa_Control_Task(void* argument)
     while (1)
     {
         /*--------------------------code begin--------------------------*/
-        R2.WeaponHead.Motor_DM.FDCAN_Send_Enter();
+       // R2.WeaponHead.Motor_DM.FDCAN_Send_Enter();
 
         // 开关2清零
         if (VofaData[16])

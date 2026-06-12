@@ -16,44 +16,51 @@ const uint8_t FRAME_MARKER[4] = {0x00, 0x00, 0x87, 0x42};
 Vision_Data_t vision_data = {0};
 
 //========================= UART2 光模块解包 ==========================
+#define  UART2_Frame_length 10  // UART2帧长度：用于两车485光通信
+//环形缓冲区
 typedef struct
 {
-    uint8_t buf[7];
-    uint8_t cnt;
+  uint8_t buf[UART2_Frame_length];//buf长度指的是：帧头+数据+帧尾 总共占的字节数
+  uint8_t cnt;
 } UART2_Frame_t;
 
 static UART2_Frame_t uart2_frame = {0};
-
+static uint16_t uart2_last_pos = 0;
 void Vision_UART2_Parse(uint8_t *data, uint16_t len)
 {
-    for(uint16_t i = 0; i < len; i++)
+  for(uint16_t i = 0; i < len; i++)
+  {
+    uint8_t byte = data[i];
+    // 等待帧头 0xAA
+    if(uart2_frame.cnt == 0)
     {
-        uint8_t byte = data[i];
-
-        if(uart2_frame.cnt == 0)
-        {
-            if(byte == 0x55)
-            {
-                uart2_frame.buf[0] = byte;
-                uart2_frame.cnt = 1;
-            }
-            continue;
-        }
-
-        uart2_frame.buf[uart2_frame.cnt++] = byte;
-
-        if(uart2_frame.cnt == 7)
-        {
-            if(uart2_frame.buf[6] == 0xAA)
-            {
-                cpp_get_optical_module_data(uart2_frame.buf, 7);
-            }
-            uart2_frame.cnt = 0;
-        }
-
-        if(uart2_frame.cnt > 7)
-            uart2_frame.cnt = 0;
+      if(byte == 0x55)
+      {
+        uart2_frame.buf[0] = byte;
+        uart2_frame.cnt = 1;
+      }
+      continue;
     }
+    // 收数据
+    uart2_frame.buf[uart2_frame.cnt++] = byte;
+    // 收满一帧
+    if(uart2_frame.cnt == UART2_Frame_length)//改成一个数据包的长度
+    {
+      // 判断校验字节
+      if(uart2_frame.buf[UART2_Frame_length-1] == 0xAA)//校验字节对上
+      {
+        //写自己的解包
+        cpp_get_optical_module_data(uart2_frame.buf, UART2_Frame_length);
+      }
+      // 无论成功失败，都重新找下一帧
+      uart2_frame.cnt = 0;
+    }
+    // 防止异常溢出
+    if(uart2_frame.cnt > UART2_Frame_length)//改成一个数据包的长度
+    {
+      uart2_frame.cnt = 0;
+    }
+  }
 }
 
 //========================= UART7 视觉解包 ==========================

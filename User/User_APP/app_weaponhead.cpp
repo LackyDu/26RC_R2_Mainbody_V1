@@ -69,7 +69,7 @@ void Class_WeaponHead:: Encoder_Init(void)
 
     // 上电归位目标角度
     R2.WeaponHead.Briter_pos_slope.Set_Target(48.98f);
-    R2.WeaponHead.Briter_pos_slope_2.Set_Target(47.0f);
+    R2.WeaponHead.Briter_pos_slope_2.Set_Target(35.0f);
 
     // 内部状态变量清零
     R2.WeaponHead.speed_mode = 0;
@@ -132,8 +132,8 @@ void Class_WeaponHead:: Weapon_State_Machine(void)
     if (homing_ticks < 100)
     {
          Briter_pos_slope.Set_Target(48.98f);
-         Briter_pos_slope_2.Set_Target(35.5f);
-        HAL_GPIO_WritePin(GPIOE, GPIO_PIN_13, GPIO_PIN_RESET);
+         Briter_pos_slope_2.Set_Target(35.0f);
+         //HAL_GPIO_WritePin(GPIOE, GPIO_PIN_13, GPIO_PIN_RESET);
     }
     else
     {
@@ -171,6 +171,12 @@ void Class_WeaponHead:: Weapon_State_Machine(void)
                  motor_2006.PID_Omega.Set_Integral_Error(0.0f);
 
             }
+            else if(turn == 4)
+            {
+                HAL_GPIO_WritePin(GPIOE, GPIO_PIN_13, GPIO_PIN_RESET);
+
+            }
+            
 
              // 上下微调
             if(updown == 1)
@@ -182,8 +188,8 @@ void Class_WeaponHead:: Weapon_State_Machine(void)
             }
             else if(updown == 2)
             {
-                if((Briter_Encoder_2.Get_Final_Angle() - turn_step) < 35.0f) //下一次想运动到的位置不超限位则可以动，否则只能动到限位处
-                    Briter_pos_slope_2.Set_Target(35.0f);
+                if((Briter_Encoder_2.Get_Final_Angle() - turn_step) < 34.5f) //下一次想运动到的位置不超限位则可以动，否则只能动到限位处
+                    Briter_pos_slope_2.Set_Target(34.5f);
                 else
                     Briter_pos_slope_2.Set_Target(Briter_Encoder_2.Get_Final_Angle() - turn_step);
             }
@@ -202,7 +208,7 @@ void Class_WeaponHead:: Weapon_State_Machine(void)
             // 状态 0：下降
             if (grab_state == 0)
             {
-                slope_4310.Set_Target(-1.61f);
+                slope_4310.Set_Target(-1.71f);
 
                 // 吸合
             	// 首次进入状态记录时间
@@ -219,7 +225,7 @@ void Class_WeaponHead:: Weapon_State_Machine(void)
             else if (grab_state == 1)
             {
                 cnt ++ ;
-                if(cnt == 70)
+                if(cnt == 40)
                 {
                     slope_4310.Set_Target(0.04f);
                     grab_state = 2;  // 进入状态2
@@ -242,7 +248,7 @@ void Class_WeaponHead:: Weapon_State_Machine(void)
                     0.0f   // diff
                 );
                 Briter_pos_slope.Set_Target(48.98f);
-                Briter_pos_slope_2.Set_Target(35.5f);
+                Briter_pos_slope_2.Set_Target(56.84f);
                 speed_mode = 1;
                 Briter_pos_slope.Set_Decrease_Value(0.02);
                 Briter_pos_slope.Set_Increase_Value(0.02);
@@ -257,15 +263,22 @@ void Class_WeaponHead:: Weapon_State_Machine(void)
                 {
                     UART7_Send_All_To_Vision(
                     0.0f,    // turn 转向
-                    0.0f,    // dist 距离
+                    3.0f,    // dist 距离
                     0.0f,    // grab 抓取
                     1.0f,    // judge_enable 判断
                     0.0f,    // again 再发
                     0.0f,    // updown 上下
                     0.0f    // diff
                 );
-                }else if(R2.Optical_Module.Optical_Module_Rx_Data.docking_start == 0 && R2.Optical_Module.Optical_Module_Rx_Data.docking_end == 1 && R2.Optical_Module.Optical_Module_Rx_Data.docking_failure == 0)
+                }else if(R2.Optical_Module.Optical_Module_Rx_Data.docking_start == 0 && R2.Optical_Module.Optical_Module_Rx_Data.docking_end == 1 && R2.Optical_Module.Optical_Module_Rx_Data.docking_failure == 0)//R2.Optical_Module.Optical_Module_Rx_Data.docking_start == 0 && R2.Optical_Module.Optical_Module_Rx_Data.docking_end == 1 && R2.Optical_Module.Optical_Module_Rx_Data.docking_failure == 0
                 {
+                    HAL_GPIO_WritePin(GPIOE, GPIO_PIN_13, GPIO_PIN_RESET);
+                    Briter_pos_slope.Set_Target(Briter_Encoder.Get_Final_Angle());
+                    BriterPID.Set_Integral_Error(0.0f);
+                    motor_2006.PID_Omega.Set_Integral_Error(0.0f);
+                    Briter_pos_slope_2.Set_Target(Briter_Encoder_2.Get_Final_Angle());
+                    BriterPID_2.Set_Integral_Error(0.0f);
+                    motor_2006_2.PID_Omega.Set_Integral_Error(0.0f);
                     UART7_Send_All_To_Vision(
                     0.0f,    // turn 转向
                     1.0f,    // dist 距离
@@ -275,7 +288,7 @@ void Class_WeaponHead:: Weapon_State_Machine(void)
                     0.0f,    // updown 上下
                     0.0f    // diff
                 );
-                    HAL_GPIO_WritePin(GPIOE, GPIO_PIN_13, GPIO_PIN_RESET);
+                    
                     grab_state = 99;
                 }else if(R2.Optical_Module.Optical_Module_Rx_Data.docking_start == 0 && R2.Optical_Module.Optical_Module_Rx_Data.docking_end == 1 && R2.Optical_Module.Optical_Module_Rx_Data.docking_failure == 1)
                 {
