@@ -47,7 +47,7 @@ extern bool flag_kfs_pos[2];
 #define ARM_READY_400_Z 450.0f
 
 /* 机械臂盲抓位置 */
-#define ARM_BLIND_X 810.0f
+#define ARM_BLIND_X 820.0f
 #define ARM_BLIND_Y 200.0f
 
 /* 机械臂存放位置 */

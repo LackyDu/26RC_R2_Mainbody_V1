@@ -37,7 +37,12 @@ extern uint8_t flag_zone;
 extern uint8_t chassis_cmd;
 extern uint8_t flag_put_begin;
 extern uint8_t flag_put_over;
-
+extern uint8_t allow;
+extern uint8_t mode;
 void get_chassis_data(uint8_t* buffer, uint8_t length); //视觉数据解码函数
 void transmit_chassis_data(); //视觉数据发送函数
+extern uint8_t finish;
+extern uint8_t grab_state;
+extern uint8_t last_allow;
+extern uint8_t last_mode;
 #endif

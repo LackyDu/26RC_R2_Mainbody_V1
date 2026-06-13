@@ -41,6 +41,7 @@ extern "C" {
     void Vofa_Control_Task(void *argument);
     void Arm_FSM_Control_Task(void *argument);
     void Get_Weapon_Head_FSM_Task(void *argument);
+    void Get_Weapon_Head_sd_Task(void *argument);
     /*________________任务函数_______________*/
 
 #ifdef __cplusplus

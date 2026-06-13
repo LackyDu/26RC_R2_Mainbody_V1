@@ -930,11 +930,5 @@ void Class_Arm_Control::TIM_1ms_PeriodElapsedCallback()
 
         //TIM定时器中断发送回调函数
         TIM_1ms_FDCAN_PeriodElapsedCallback();
-
-        // 1ms 一次：把当前 Control_Omega 等目标值通过 CAN 发给达妙电机
-        motor_dm[0].TIM_Send_PeriodElapsedCallback();
-        motor_dm[1].TIM_Send_PeriodElapsedCallback();
-        motor_dm[2].TIM_Send_PeriodElapsedCallback();
-        motor_dm[3].TIM_Send_PeriodElapsedCallback();
     }
 }

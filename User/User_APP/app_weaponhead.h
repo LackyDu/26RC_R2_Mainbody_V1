@@ -80,5 +80,6 @@ extern uint8_t turn ;
 extern uint8_t grab;
 extern uint8_t grab_state;
 extern uint8_t weapon;
+extern uint8_t finish;
 
 #endif

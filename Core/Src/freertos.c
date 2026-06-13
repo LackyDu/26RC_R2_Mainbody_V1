@@ -168,6 +168,18 @@ const osThreadAttr_t Start_Get_Weapon_Head_FSM_Task_attributes = {
   .stack_size = sizeof(Start_Get_Weapon_Head_FSM_TaskBuffer),
   .priority = (osPriority_t) osPriorityAboveNormal7,
 };
+/* Definitions for Start_Get_Weapon_Head_sd_Task */
+osThreadId_t Start_Get_Weapon_Head_sd_TaskHandle;
+uint32_t Start_Get_Weapon_Head_sd_TaskBuffer[ 1024 ];
+osStaticThreadDef_t Start_Get_Weapon_Head_sd_TaskControlBlock;
+const osThreadAttr_t Start_Get_Weapon_Head_sd_Task_attributes = {
+  .name = "Start_Get_Weapon_Head_sd_Task",
+  .cb_mem = &Start_Get_Weapon_Head_sd_TaskControlBlock,
+  .cb_size = sizeof(Start_Get_Weapon_Head_sd_TaskControlBlock),
+  .stack_mem = &Start_Get_Weapon_Head_sd_TaskBuffer[0],
+  .stack_size = sizeof(Start_Get_Weapon_Head_sd_TaskBuffer),
+  .priority = (osPriority_t) osPriorityNormal,
+};
 
 /* Private function prototypes -----------------------------------------------*/
 /* USER CODE BEGIN FunctionPrototypes */
@@ -184,6 +196,7 @@ extern void Slope_Calculate_Task(void *argument);
 extern void Vofa_Control_Task(void *argument);
 extern void Arm_FSM_Control_Task(void *argument);
 extern void Get_Weapon_Head_FSM_Task(void *argument);
+extern void Get_Weapon_Head_sd_Task(void *argument);
 
 extern void MX_USB_DEVICE_Init(void);
 void MX_FREERTOS_Init(void); /* (MISRA C 2004 rule 8.1) */
@@ -244,6 +257,9 @@ void MX_FREERTOS_Init(void) {
 
   /* creation of Start_Get_Weapon_Head_FSM_Task */
   Start_Get_Weapon_Head_FSM_TaskHandle = osThreadNew(Get_Weapon_Head_FSM_Task, NULL, &Start_Get_Weapon_Head_FSM_Task_attributes);
+
+  /* creation of Start_Get_Weapon_Head_sd_Task */
+  Start_Get_Weapon_Head_sd_TaskHandle = osThreadNew(Get_Weapon_Head_sd_Task, NULL, &Start_Get_Weapon_Head_sd_Task_attributes);
 
   /* USER CODE BEGIN RTOS_THREADS */
   /* add threads, ... */

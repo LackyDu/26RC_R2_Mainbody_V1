@@ -53,6 +53,11 @@ uint8_t grab = 0;
 uint8_t grab_state = 0;
 uint8_t weapon = 0;
 
+uint8_t allow = 0;
+uint8_t mode = 0;
+uint8_t finish = 0;
+uint8_t last_allow=0;
+uint8_t last_mode = 0;
 /**
  * @brief FDCAN1 回调函数
  * @param FDCAN_RxMessage FDCAN1 收到的消息
@@ -257,9 +262,18 @@ void Control_Task(void* argument)
     /* 初始化为当前系统时间 */
     TickType_t xLastWakeTime = xTaskGetTickCount();
 
-    for (;;)
-    {
-        vTaskDelayUntil(&xLastWakeTime, pdMS_TO_TICKS(20));
+    while (1)
+    {// 1ms 一次：把当前 Control_Omega 等目标值通过 CAN 发给达妙电机
+        motor_dm[0].TIM_Send_PeriodElapsedCallback();
+        vTaskDelay(1);
+        motor_dm[1].TIM_Send_PeriodElapsedCallback();
+        vTaskDelay(1);
+        motor_dm[2].TIM_Send_PeriodElapsedCallback();
+        vTaskDelay(1);
+        motor_dm[3].TIM_Send_PeriodElapsedCallback();
+        vTaskDelay(1);
+        R2.WeaponHead.Motor_DM.TIM_Send_PeriodElapsedCallback();
+        vTaskDelay(1);
     }
 }
 
@@ -299,7 +313,6 @@ void PID_Calculate_Task(void* argument)
 
         //TIM定时器中断发送回调函数
         TIM_1ms_FDCAN_PeriodElapsedCallback();
-        R2.WeaponHead.Motor_DM.TIM_Send_PeriodElapsedCallback();
         vTaskDelay(1);
         /*--------------------------code end--------------------------*/
     }
@@ -329,8 +342,9 @@ void Vofa_Transmit_Task(void* argument)
         tempFloat[8] = flag_catch_over;
         tempFloat[9] = flag_put_over;
         tempFloat[10] = Is_Received;
-
-        Vofa_Transmit(&huart1, 11);
+        tempFloat[11] = allow;
+        tempFloat[12] = mode;
+        Vofa_Transmit(&huart1, 13);
 
 #else
         //盘
@@ -474,11 +488,39 @@ void Get_Weapon_Head_FSM_Task(void* argument)
         grab = vision_data.grab;
         weapon = vision_data.weapon;
         R2.WeaponHead.Weapon_State_Machine();
+        if(allow==0x01 && mode==0x01)
+        {
+            HAL_GPIO_WritePin(GPIOE, GPIO_PIN_13, GPIO_PIN_RESET);
+            grab_state = 0;
+        }
+
         vTaskDelay(5);
         /*--------------------------code end--------------------------*/
     }
 }
+void Get_Weapon_Head_sd_Task(void *argument)
+{
+    while (1)
+    {
+        if (finish)
+        {
+            R2.WeaponHead.Briter_pos_slope.Set_Target(48.98f);
+            R2.WeaponHead.Briter_pos_slope_2.Set_Target(34.5f);
+            vTaskDelay(450);
+            R2.WeaponHead.slope_4310.Set_Target(-1.61f);
+            vTaskDelay(450);
+            HAL_GPIO_WritePin(GPIOE, GPIO_PIN_13, GPIO_PIN_SET);
+            vTaskDelay(350);
+            R2.WeaponHead.slope_4310.Set_Target(0.04f);
+            R2.WeaponHead.Briter_pos_slope.Set_Target(48.98f);
+            R2.WeaponHead.Briter_pos_slope_2.Set_Target(50.0f);
+            vTaskDelay(350);
+            finish=0;
+        }
+        vTaskDelay(5);
+    }
 
+}
 //C++ 接口————.c内执行.cpp的接口函数，勿删
 void cpp_H7_HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef* htim)
 {
